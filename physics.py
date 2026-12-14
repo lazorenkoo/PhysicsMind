@@ -75,3 +75,31 @@ def create_world(level, platform=None):
     shape.elasticity = 0.9
     space.add(ball, shape)
     return space, ball
+
+
+@dataclass
+class Result:
+    hit: bool
+    trajectory: list[tuple[float, float]]
+
+
+def simulate(level, platform=None, record=False):
+    space, ball = create_world(level, platform)
+    trajectory = [level.ball] if record else []
+    max_steps = int(5 / TIME_STEP)
+
+    for _ in range(max_steps):
+        space.step(TIME_STEP)
+        x, y = ball.position
+        if record:
+            trajectory.append((x, y))
+
+        # The whole ball must fit inside the ring.
+        distance = ball.position.get_distance(level.target)
+        if distance + BALL_RADIUS <= level.target_radius:
+            return Result(True, trajectory)
+
+        if x < -BALL_RADIUS or x > WIDTH + BALL_RADIUS or y < -BALL_RADIUS:
+            break
+
+    return Result(False, trajectory)
