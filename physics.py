@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from math import cos, radians, sin
 
 import pymunk
 
@@ -7,6 +8,8 @@ WIDTH = 800
 HEIGHT = 600
 BALL_RADIUS = 12
 WALL_WIDTH = 16
+PLATFORM_LENGTH = 140
+PLATFORM_RADIUS = 5
 TIME_STEP = 1 / 120
 
 
@@ -17,6 +20,26 @@ class Level:
     target_radius: float = 32
     wall_x: float = 360
     wall_height: float = 110
+
+
+@dataclass(frozen=True)
+class Platform:
+    x: float
+    y: float
+    angle: float
+
+    def endpoints(self):
+        angle = radians(self.angle)
+        dx = cos(angle) * PLATFORM_LENGTH / 2
+        dy = sin(angle) * PLATFORM_LENGTH / 2
+        return (self.x - dx, self.y - dy), (self.x + dx, self.y + dy)
+
+
+def add_platform(space, platform):
+    start, end = platform.endpoints()
+    board = pymunk.Segment(space.static_body, start, end, PLATFORM_RADIUS)
+    board.elasticity = 1
+    space.add(board)
 
 
 def add_obstacles(space, level):
@@ -37,11 +60,14 @@ def add_obstacles(space, level):
     space.add(floor, wall)
 
 
-def create_world(level):
+def create_world(level, platform=None):
     space = pymunk.Space()
     space.gravity = (0, -900)
 
     add_obstacles(space, level)
+    if platform is not None:
+        add_platform(space, platform)
+
     ball = pymunk.Body()
     ball.position = level.ball
     shape = pymunk.Circle(ball, BALL_RADIUS)
