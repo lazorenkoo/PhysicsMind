@@ -1,0 +1,42 @@
+from math import dist
+
+import pytest
+
+from physics import BALL_RADIUS, TIME_STEP, Level, Platform, simulate
+
+
+def test_free_fall():
+    level = Level()
+    result = simulate(level, record=True)
+    assert not result.hit
+    assert result.trajectory[0] == level.ball
+    assert result.trajectory[30][1] < level.ball[1]
+    assert len(result.trajectory) == int(5 / TIME_STEP) + 1
+
+
+@pytest.mark.parametrize("x, surface", [(150, 0), (360, 110)])
+def test_bounce(x, surface):
+    level = Level(ball=(x, 520))
+    path = simulate(level, record=True).trajectory
+    lowest = min(y for _, y in path[:130])
+    assert surface < lowest < surface + BALL_RADIUS
+    assert path[130][1] > lowest
+
+
+def test_flat_platform():
+    result = simulate(Level(), Platform(150, 160, 0), record=True)
+    assert not result.hit
+    assert all(x == pytest.approx(150) for x, y in result.trajectory)
+
+
+def test_target_hit():
+    level = Level()
+    platform = Platform(150, 160, -11)
+    result = simulate(level, platform, record=True)
+    assert result.hit
+    assert dist(result.trajectory[-1], level.target) + BALL_RADIUS <= level.target_radius
+    assert result == simulate(level, platform, record=True)
+
+    quick = simulate(level, platform)
+    assert quick.hit
+    assert quick.trajectory == []
