@@ -33,3 +33,39 @@ def test_history(tmp_path, capsys):
     show_history(database)
     output = capsys.readouterr().out
     assert "70.0%" in output and "20.0%" in output and "15.0%" in output
+
+
+def test_experiment_versions(tmp_path):
+    from hashlib import sha256
+    from pathlib import Path
+
+    from benchmark import run_experiment
+    from evaluate import evaluate, evaluate_fixed
+    from experiments import history
+
+    train_file = tmp_path / "train.npz"
+    test_file = tmp_path / "test.npz"
+    database = tmp_path / "runs.sqlite3"
+    training, testing = split_levels(3, 2)
+    save_examples(train_file, training)
+    save_examples(test_file, testing)
+
+    folder = run_experiment(
+        train_file, test_file, epochs=3, interval=2, seed=7,
+        learning_rate=0.01, batch_size=64, output=tmp_path, database=database,
+    )
+    rows = history(database)
+    assert [row["epochs"] for row in rows] == [3, 2]
+    fixed, total = evaluate_fixed(test_file)
+    for row in rows:
+        path = Path(row["weights"])
+        assert path.parent == folder
+        assert row["test_id"] == sha256(test_file.read_bytes()).hexdigest()
+        assert row["seed"] == 7
+        assert row["learning_rate"] == 0.01
+        assert row["batch_size"] == 64
+        assert row["fixed_hits"] == fixed
+        assert row["total"] == total == 2
+        hits, _, rate = evaluate(load_model(path), test_file)
+        assert row["hits"] == hits
+        assert row["random_rate"] == pytest.approx(rate)
