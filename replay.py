@@ -2,7 +2,8 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from physics import TIME_STEP
+from match import RoundReplay
+from physics import TIME_STEP, Level, Platform, Result
 
 
 def save_round(filename, level, replay):
@@ -17,3 +18,36 @@ def save_round(filename, level, replay):
     with path.open("x", encoding="utf-8") as file:
         json.dump(data, file, allow_nan=False)
     return path
+
+
+def read_result(data):
+    points = [tuple(point) for point in data["trajectory"]]
+    if not points or any(len(point) != 2 for point in points):
+        raise ValueError("Invalid trajectory")
+    if not isinstance(data["hit"], bool):
+        raise ValueError("Invalid shot result")
+    return Result(data["hit"], points)
+
+
+def load_round(filename):
+    with Path(filename).open(encoding="utf-8") as file:
+        data = json.load(file)
+
+    try:
+        if data["version"] != 1 or data["time_step"] != TIME_STEP:
+            raise ValueError("Unsupported replay format")
+
+        scene = data["level"]
+        scene["ball"] = tuple(scene["ball"])
+        scene["target"] = tuple(scene["target"])
+        level = Level(**scene)
+        shots = data["round"]
+        replay = RoundReplay(
+            Platform(**shots["player_move"]),
+            Platform(**shots["model_move"]),
+            read_result(shots["player"]),
+            read_result(shots["model"]),
+        )
+    except (KeyError, TypeError) as error:
+        raise ValueError("Invalid replay data") from error
+    return level, replay
