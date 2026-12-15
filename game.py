@@ -2,6 +2,7 @@ import pygame
 
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
+    TIME_STEP, simulate,
 )
 
 
@@ -29,6 +30,15 @@ def draw_scene(screen, level, platform, ball):
     pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
 
 
+def can_place(level, platform):
+    for x, y in platform.endpoints():
+        if x < PLATFORM_RADIUS or x > level.wall_x - WALL_WIDTH / 2 - PLATFORM_RADIUS:
+            return False
+        if y < PLATFORM_RADIUS or y >= level.ball[1] - BALL_RADIUS - PLATFORM_RADIUS:
+            return False
+    return True
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -37,13 +47,56 @@ def main():
     level = Level()
     platform = Platform(150, 160, -15)
 
+    font = pygame.font.Font(None, 24)
+    dragging = False
+    result = None
     running = True
     while running:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
 
-        draw_scene(screen, level, platform, level.ball)
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_r:
+                    result = None
+                if event.key == pygame.K_SPACE and result is None:
+                    dragging = False
+                    result = simulate(level, platform, record=True)
+                    start = pygame.time.get_ticks()
+
+            if result is not None:
+                continue
+
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                dragging = True
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                dragging = False
+
+            candidate = platform
+            if dragging and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION):
+                x, y = event.pos
+                candidate = Platform(x, HEIGHT - y, platform.angle)
+            if event.type == pygame.MOUSEWHEEL:
+                angle = max(-60, min(60, platform.angle + event.y))
+                candidate = Platform(platform.x, platform.y, angle)
+            if can_place(level, candidate):
+                platform = candidate
+
+        ball = level.ball
+        message = f"Drag to move    Wheel to tilt ({platform.angle} deg)    Space to start"
+        if result is not None:
+            elapsed = (pygame.time.get_ticks() - start) / 1000
+            last = len(result.trajectory) - 1
+            frame = min(int(elapsed / TIME_STEP), last)
+            ball = result.trajectory[frame]
+            message = "R to reset"
+            if frame == last:
+                outcome = "Hit!" if result.hit else "Miss"
+                message = f"{outcome}    R to try again"
+
+        draw_scene(screen, level, platform, ball)
+        label = font.render(message, True, "#e2e8f0")
+        screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
         clock.tick(60)
 
