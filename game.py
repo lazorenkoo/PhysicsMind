@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pygame
 
 from levels import generate_level
@@ -58,6 +60,10 @@ def main():
     font = pygame.font.Font(None, 24)
     dragging = False
     result = None
+    weights = Path(__file__).with_name("model.pt")
+    has_weights = weights.is_file()
+    model = None
+    model_move = None
     running = True
     while running:
         for event in pygame.event.get():
@@ -71,11 +77,20 @@ def main():
                     platform = Platform(level.ball[0], 160, -15)
                     dragging = False
                     result = None
+                    model_move = None
                 if event.key == pygame.K_r:
                     result = None
-                if event.key == pygame.K_SPACE and result is None:
+                    model_move = None
+                if event.key == pygame.K_m and result is None and has_weights:
+                    from model import choose_move, load_model
+
+                    if model is None:
+                        model = load_model(weights)
+                    model_move = choose_move(model, level)
+
+                if result is None and (event.key == pygame.K_SPACE or model_move):
                     dragging = False
-                    result = simulate(level, platform, record=True)
+                    result = simulate(level, model_move or platform, record=True)
                     start = pygame.time.get_ticks()
 
             if result is not None:
@@ -99,6 +114,8 @@ def main():
         path = ()
         ball = level.ball
         message = f"Drag to move    Wheel to tilt ({platform.angle} deg)    Space to start"
+        if has_weights:
+            message += "    M for model"
         if result is not None:
             elapsed = (pygame.time.get_ticks() - start) / 1000
             last = len(result.trajectory) - 1
@@ -110,7 +127,9 @@ def main():
                 outcome = "Hit!" if result.hit else "Miss"
                 message = f"{outcome}    R to try again"
 
-        draw_scene(screen, level, platform, ball, path)
+        if model_move is not None:
+            message = f"Model ({model_move.angle} deg)    {message}"
+        draw_scene(screen, level, model_move or platform, ball, path)
         message = f"Level {number}    {message}    N for next level"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
