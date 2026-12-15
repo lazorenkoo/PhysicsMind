@@ -96,3 +96,12 @@ def test_training_series(tmp_path):
     assert [row["id"] for row in training_series(db, 1)] == [2, 1]
     with pytest.raises(ValueError, match="Unknown"):
         training_series(db, 99)
+
+
+def test_missing_experiment_history(tmp_path):
+    from experiments import training_series
+
+    database = tmp_path / "missing.sqlite3"
+    with pytest.raises(ValueError, match="No experiments yet"):
+        training_series(database)
+    assert not database.exists()
