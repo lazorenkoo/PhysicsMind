@@ -8,6 +8,7 @@ from examples import candidate_moves
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
+from trajectory import predict_path
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
     TIME_STEP, can_place, simulate,
@@ -17,6 +18,27 @@ from physics import (
 def screen_point(point):
     x, y = point
     return round(x), HEIGHT - round(y)
+
+
+def draw_prediction(screen, path):
+    start = pygame.Vector2(screen_point(path[0]))
+    remaining = 10
+    visible = True
+    for point in path[1:]:
+        end = pygame.Vector2(point[0], HEIGHT - point[1])
+        distance = start.distance_to(end)
+        while distance > 0:
+            length = min(distance, remaining)
+            stop = start.lerp(end, length / distance)
+            if visible:
+                pygame.draw.aaline(screen, "#f5abff", start, stop)
+            start = stop
+            remaining -= length
+            distance -= length
+            if remaining == 0:
+                visible = not visible
+                remaining = 10 if visible else 7
+        start = end
 
 
 def draw_trail(screen, path, color):
@@ -193,6 +215,7 @@ def main():
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
     editing = False
+    preview = False
     save_status = None
     selected = None
     scores = None
@@ -228,6 +251,8 @@ def main():
                 continue
 
             if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_p:
+                    preview = not preview
                 if event.key == pygame.K_s and result and result.hit and model_move is None:
                     duration = (len(result.trajectory) - 1) * TIME_STEP
                     if (pygame.time.get_ticks() - start) / 1000 >= duration and save_status != "Saved":
@@ -292,7 +317,7 @@ def main():
 
         path = ()
         ball = level.ball
-        message = f"Drag    Wheel ({platform.angle} deg)    Space to start"
+        message = f"Drag    Wheel ({platform.angle}°)    Space shoot"
         if has_weights:
             message += "    M model    V match    H map"
         if result is not None:
@@ -314,7 +339,13 @@ def main():
         draw_scene(screen, level, move, ball, path)
         if scores is not None and result is None:
             draw_map(screen, scores, hits)
-            message = f"Drag    Wheel ({platform.angle} deg)    C check    Space shoot    H close"
+            message = f"Drag    Wheel ({platform.angle}°)    C check    Space shoot    H close"
+        if preview and move is not None:
+            draw_prediction(screen, predict_path(level, move))
+            draw_trail(screen, path, "#7dd3fc")
+            pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
+        if result is None:
+            message += "    P hide" if preview else "    P path"
         message = f"Level {number}    {message}    N next    E edit"
         if editing:
             message = "Editor    Drag ball, ring or wall top    E to play"
