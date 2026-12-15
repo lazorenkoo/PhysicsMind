@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pygame
 
-from levels import generate_level
+from levels import generate_level, match_levels
+from match import Match, play_round
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
     TIME_STEP, simulate,
@@ -103,6 +104,68 @@ def adjust_platform(event, level, platform, dragging, in_match=False):
     return platform, dragging
 
 
+def run_match(model, font, clock):
+    screen = pygame.display.set_mode(MATCH_SIZE)
+    match = Match()
+    levels = match_levels(match.rounds)
+    level = levels[0]
+    platform = Platform(level.ball[0], 160, -15)
+    dragging = False
+    replay = None
+    elapsed = 0
+
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return False
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    return True
+                if replay is not None and not replay.complete(elapsed):
+                    continue
+                if event.key == pygame.K_n and match.next_round():
+                    level = levels[match.current - 1]
+                    platform = Platform(level.ball[0], 160, -15)
+                    dragging = False
+                    replay = None
+                if event.key == pygame.K_r:
+                    replay = None
+                if event.key == pygame.K_SPACE and replay is None:
+                    dragging = False
+                    replay = play_round(level, platform, model)
+                    start = pygame.time.get_ticks()
+                    elapsed = 0
+
+            if replay is None:
+                platform, dragging = adjust_platform(event, level, platform, dragging, True)
+
+        message = f"Drag    Wheel ({platform.angle} deg)    Space to start"
+        if match.scored:
+            message = "Practice    " + message
+        if replay is not None:
+            elapsed = (pygame.time.get_ticks() - start) / 1000
+            message = "Playing"
+            if replay.complete(elapsed):
+                match.record(replay.player.hit, replay.model.hit)
+                player = "Hit" if replay.player.hit else "Miss"
+                opponent = "Hit" if replay.model.hit else "Miss"
+                message = f"You: {player}    Model: {opponent}    R to practice"
+                if not match.finished():
+                    message += "    N for next round"
+
+        if match.finished():
+            outcome = "Draw"
+            if match.player_score > match.model_score:
+                outcome = "You win"
+            if match.player_score < match.model_score:
+                outcome = "Model wins"
+            message = f"Final: {outcome}    {message}"
+        message += "    Esc to exit"
+        draw_match(screen, font, match, level, platform, replay, elapsed, message)
+        pygame.display.flip()
+        clock.tick(60)
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -136,11 +199,16 @@ def main():
                 if event.key == pygame.K_r:
                     result = None
                     model_move = None
-                if event.key == pygame.K_m and result is None and has_weights:
+                if event.key in (pygame.K_m, pygame.K_v) and result is None and has_weights:
                     from model import choose_move, load_model
 
                     if model is None:
                         model = load_model(weights)
+                    if event.key == pygame.K_v:
+                        dragging = False
+                        running = run_match(model, font, clock)
+                        screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
+                        break
                     model_move = choose_move(model, level)
 
                 if result is None and (event.key == pygame.K_SPACE or model_move):
@@ -155,9 +223,9 @@ def main():
 
         path = ()
         ball = level.ball
-        message = f"Drag to move    Wheel to tilt ({platform.angle} deg)    Space to start"
+        message = f"Drag    Wheel ({platform.angle} deg)    Space to start"
         if has_weights:
-            message += "    M for model"
+            message += "    M model    V match"
         if result is not None:
             elapsed = (pygame.time.get_ticks() - start) / 1000
             last = len(result.trajectory) - 1
