@@ -215,6 +215,7 @@ def main():
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
     editing = False
+    edited = False
     preview = False
     save_status = None
     selected = None
@@ -247,6 +248,7 @@ def main():
                     x, y = event.pos
                     candidate = move_object(level, selected, (x, HEIGHT - y))
                     if all(can_place(candidate, move) for move in candidate_moves(candidate)):
+                        edited = edited or level != candidate
                         level = candidate
                 continue
 
@@ -265,6 +267,7 @@ def main():
                             save_status = "Save failed, press S to retry"
                 if event.key == pygame.K_n:
                     scores = None
+                    edited = False
                     number += 1
                     level = generate_level(number)
                     platform = Platform(level.ball[0], 160, -15)
@@ -275,7 +278,7 @@ def main():
                     result = None
                     model_move = None
                 if event.key in (pygame.K_m, pygame.K_v, pygame.K_h) and result is None and has_weights:
-                    from model import choose_move, load_model
+                    from model import choose_move, choose_edited_move, load_model
 
                     if model is None:
                         model = load_model(weights)
@@ -294,7 +297,10 @@ def main():
                         running = run_match(model, font, clock)
                         screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
                         break
-                    model_move = choose_move(model, level)
+                    if edited:
+                        model_move = choose_edited_move(model, level, platform)
+                    else:
+                        model_move = choose_move(model, level)
 
                 if result is None and (event.key == pygame.K_SPACE or model_move):
                     dragging = False
