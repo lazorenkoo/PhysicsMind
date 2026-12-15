@@ -1,15 +1,13 @@
 from random import Random
 
-from physics import Level, Platform, simulate
+from examples import candidate_moves
+from physics import Level, simulate
 
 
 def find_solution(level):
-    x = level.ball[0]
-    for y in (160, 220, 100):
-        for angle in range(-10, -36, -1):
-            platform = Platform(x, y, angle)
-            if simulate(level, platform).hit:
-                return platform
+    for platform in candidate_moves(level):
+        if simulate(level, platform).hit:
+            return platform
     return None
 
 
