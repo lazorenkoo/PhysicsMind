@@ -1,6 +1,9 @@
+from pathlib import Path
 from random import Random
 
-from examples import candidate_moves
+import numpy as np
+
+from examples import candidate_moves, features
 from physics import Level, simulate
 
 
@@ -23,3 +26,24 @@ def generate_level(seed):
         if find_solution(level) is not None:
             return level
     raise RuntimeError(f"No solution found for seed {seed}")
+
+
+def match_levels(count=10, seed=None, training_file=None):
+    if training_file is None:
+        training_file = Path(__file__).with_name("train.npz")
+
+    seen = set()
+    if Path(training_file).is_file():
+        with np.load(training_file) as data:
+            seen.update(map(tuple, data["inputs"][:, :7]))
+
+    rng = Random(seed)
+    levels = []
+    while len(levels) < count:
+        level = generate_level(rng.randrange(1000000, 1000000000))
+        move = next(candidate_moves(level))
+        key = tuple(np.array(features(level, move)[:7], dtype=np.float32))
+        if key not in seen:
+            seen.add(key)
+            levels.append(level)
+    return levels
