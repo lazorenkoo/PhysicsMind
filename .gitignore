@@ -5,3 +5,4 @@ __pycache__/
 *.npz
 *.pt
 /replays/
+/experiments.sqlite3*
