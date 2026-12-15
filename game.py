@@ -14,12 +14,12 @@ def screen_point(point):
     return round(x), HEIGHT - round(y)
 
 
-def draw_trail(screen, path):
+def draw_trail(screen, path, color):
     for point in path[::5]:
-        pygame.draw.circle(screen, "#7dd3fc", screen_point(point), 2)
+        pygame.draw.circle(screen, color, screen_point(point), 2)
 
 
-def draw_scene(screen, level, platform, ball, path=()):
+def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc"):
     screen.fill("#101827")
     wall = pygame.Rect(0, 0, WALL_WIDTH, level.wall_height)
     wall.midbottom = (level.wall_x, HEIGHT)
@@ -29,14 +29,45 @@ def draw_scene(screen, level, platform, ball, path=()):
     target = screen_point(level.target)
     pygame.draw.circle(screen, "#4ade80", target, level.target_radius, 4)
 
-    start, end = map(screen_point, platform.endpoints())
-    color = "#fbbf24"
-    pygame.draw.line(screen, color, start, end, PLATFORM_RADIUS * 2)
-    for point in (start, end):
-        pygame.draw.circle(screen, color, point, PLATFORM_RADIUS)
-
-    draw_trail(screen, path)
+    if platform is not None:
+        start, end = map(screen_point, platform.endpoints())
+        color = "#fbbf24"
+        pygame.draw.line(screen, color, start, end, PLATFORM_RADIUS * 2)
+        for point in (start, end):
+            pygame.draw.circle(screen, color, point, PLATFORM_RADIUS)
+    draw_trail(screen, path, trail_color)
     pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
+
+
+PANEL_SIZE = (560, 420)
+MATCH_SIZE = (PANEL_SIZE[0] * 2, PANEL_SIZE[1] + 88)
+
+
+def draw_match(screen, font, match, level, platform, replay, elapsed, message):
+    screen.fill("#0b1220")
+    player_path = model_path = [level.ball]
+    opponent = None
+    if replay is not None:
+        player_path, model_path = replay.paths(elapsed)
+        platform = replay.player_move
+        opponent = replay.model_move
+
+    panel = pygame.Surface((WIDTH, HEIGHT))
+    sides = [
+        ("You", match.player_score, platform, player_path, "#7dd3fc"),
+        ("Model", match.model_score, opponent, model_path, "#c4b5fd"),
+    ]
+    for index, (name, score, move, path, color) in enumerate(sides):
+        x = index * PANEL_SIZE[0]
+        draw_scene(panel, level, move, path[-1], path, color)
+        screen.blit(pygame.transform.smoothscale(panel, PANEL_SIZE), (x, 40))
+        title = font.render(f"{name}   {score}", True, color)
+        screen.blit(title, (x + 16, 12))
+
+    middle = PANEL_SIZE[0]
+    pygame.draw.line(screen, "#475569", (middle, 40), (middle, 40 + PANEL_SIZE[1]))
+    caption = f"Round {match.current}/{match.rounds}     {message}"
+    screen.blit(font.render(caption, True, "#e2e8f0"), (16, MATCH_SIZE[1] - 32))
 
 
 def can_place(level, platform):
