@@ -77,3 +77,13 @@ def test_watch_restart(saved_round, monkeypatch):
         pygame.quit()
 
     assert scores == [(4, 2, 1), (4, 3, 1), (4, 3, 1), (4, 2, 1)]
+
+
+@pytest.mark.parametrize("value", [None, "5", True, float("inf")])
+def test_bad_coordinate(saved_round, value):
+    path, _, _ = saved_round
+    data = json.loads(path.read_text())
+    data["round"]["player"]["trajectory"][0][0] = value
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        load_round(path)

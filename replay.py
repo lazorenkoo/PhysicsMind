@@ -1,5 +1,6 @@
 import json
 from dataclasses import asdict
+from math import isfinite
 from pathlib import Path
 
 from match import Match, RoundReplay
@@ -26,6 +27,9 @@ def read_result(data):
     points = [tuple(point) for point in data["trajectory"]]
     if not points or any(len(point) != 2 for point in points):
         raise ValueError("Invalid trajectory")
+    for point in points:
+        if not all(type(n) in (int, float) and isfinite(n) for n in point):
+            raise ValueError("Invalid trajectory coordinates")
     if not isinstance(data["hit"], bool):
         raise ValueError("Invalid shot result")
     return Result(data["hit"], points)
@@ -51,7 +55,7 @@ def load_replay(filename):
             read_result(shots["model"]),
         )
         match = Match(**data.get('match', {'rounds': 1}))
-    except (KeyError, TypeError) as error:
+    except (KeyError, TypeError, OverflowError) as error:
         raise ValueError("Invalid replay data") from error
     return level, replay, match
 
