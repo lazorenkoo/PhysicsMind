@@ -69,3 +69,16 @@ def test_experiment_versions(tmp_path):
         hits, _, rate = evaluate(load_model(path), test_file)
         assert row["hits"] == hits
         assert row["random_rate"] == pytest.approx(rate)
+
+
+def test_overlapping_levels(tmp_path):
+    from benchmark import run_experiment
+
+    levels, _ = split_levels(2, 1)
+    training = tmp_path / "train.npz"
+    testing = tmp_path / "test.npz"
+    save_examples(training, levels)
+    save_examples(testing, [(levels[0][0], 999)])
+    with pytest.raises(ValueError, match="overlap"):
+        run_experiment(training, testing, epochs=1, output=tmp_path,
+                       database=tmp_path / "runs.sqlite3")

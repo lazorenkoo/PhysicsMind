@@ -2,6 +2,7 @@ from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 
+import numpy as np
 import torch
 
 from evaluate import evaluate, evaluate_fixed
@@ -10,9 +11,16 @@ from model import load_model
 from train import train
 
 
+def level_keys(filename):
+    with np.load(filename) as data:
+        return set(map(tuple, data["inputs"][:, :7]))
+
+
 def run_experiment(train_file="train.npz", test_file="test.npz", epochs=60,
                    interval=10, seed=42, learning_rate=0.003, batch_size=256,
                    output="checkpoints", database="experiments.sqlite3"):
+    if not level_keys(train_file).isdisjoint(level_keys(test_file)):
+        raise ValueError("Training and test levels overlap")
     test_id = sha256(Path(test_file).read_bytes()).hexdigest()
     fixed_hits, count = evaluate_fixed(test_file)
     if not count:
