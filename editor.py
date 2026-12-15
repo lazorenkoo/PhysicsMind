@@ -2,7 +2,10 @@ import json
 from dataclasses import asdict, replace
 from math import dist
 
-from physics import BALL_RADIUS, HEIGHT, WALL_WIDTH, WIDTH
+from physics import (
+    BALL_RADIUS, HEIGHT, PLATFORM_LENGTH, PLATFORM_RADIUS, WALL_WIDTH, WIDTH,
+    Platform, can_place,
+)
 
 
 def pick_object(level, point):
@@ -40,3 +43,16 @@ def save_level(path, level, solution):
     data = {"level": asdict(level), "solution": asdict(solution)}
     with path.open("x", encoding="utf-8") as file:
         json.dump(data, file, indent=2)
+
+
+def fit_platform(level, platform):
+    if can_place(level, platform):
+        return platform
+
+    margin = PLATFORM_LENGTH / 2 + PLATFORM_RADIUS
+    right = level.wall_x - WALL_WIDTH / 2 - margin
+    x = min(max(level.ball[0], margin), right)
+    flat = Platform(x, level.ball[1] // 3, 0)
+    if can_place(level, flat):
+        return flat
+    return None

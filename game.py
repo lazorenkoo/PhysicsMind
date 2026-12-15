@@ -3,8 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import move_object, pick_object, save_level
-from examples import candidate_moves
+from editor import fit_platform, move_object, pick_object, save_level
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -216,6 +215,7 @@ def main():
     has_weights = weights.is_file()
     editing = False
     edited = False
+    warning = None
     preview = False
     save_status = None
     selected = None
@@ -229,27 +229,39 @@ def main():
             if event.type == pygame.QUIT:
                 running = False
 
+            if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
+                warning = None
             if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
                 editing = not editing
                 selected = None
                 dragging = False
                 scores = result = model_move = None
-                if not can_place(level, platform):
-                    platform = Platform(level.ball[0], 160, -15)
                 continue
 
+            if result is None and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                x, y = event.pos
+                obj = pick_object(level, (x, HEIGHT - y))
+                if editing or obj == "ball":
+                    selected = obj
+                    dragging = False
+                    continue
+            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                selected = None
+            if selected and event.type == pygame.MOUSEMOTION:
+                x, y = event.pos
+                candidate = move_object(level, selected, (x, HEIGHT - y))
+                board = fit_platform(candidate, platform)
+                if board and level != candidate:
+                    level = candidate
+                    warning = None
+                    platform = board
+                    edited = True
+                    if scores is not None:
+                        moves = grid_moves(level, platform.angle)
+                        scores = predict_map(model, level, moves)
+                        hits = set()
+                continue
             if editing:
-                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    x, y = event.pos
-                    selected = pick_object(level, (x, HEIGHT - y))
-                if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                    selected = None
-                if event.type == pygame.MOUSEMOTION and selected:
-                    x, y = event.pos
-                    candidate = move_object(level, selected, (x, HEIGHT - y))
-                    if all(can_place(candidate, move) for move in candidate_moves(candidate)):
-                        edited = edited or level != candidate
-                        level = candidate
                 continue
 
             if event.type == pygame.KEYDOWN:
@@ -268,6 +280,7 @@ def main():
                 if event.key == pygame.K_n:
                     scores = None
                     edited = False
+                    selected = None
                     number += 1
                     level = generate_level(number)
                     platform = Platform(level.ball[0], 160, -15)
@@ -298,14 +311,25 @@ def main():
                         screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
                         break
                     if edited:
+                        if level.wall_height + BALL_RADIUS > level.ball[1]:
+                            warning = "Wall too high. Raise the ball or lower the wall."
+                            continue
                         model_move = choose_edited_move(model, level, platform)
+                        if model_move is None:
+                            warning = "Model found no shot. Try moving the ball."
+                            continue
                     else:
                         model_move = choose_move(model, level)
 
                 if result is None and (event.key == pygame.K_SPACE or model_move):
                     dragging = False
+                    selected = None
                     save_status = None
                     result = simulate(level, model_move or platform, record=True)
+                    if edited and model_move is not None and not result.hit:
+                        result = model_move = None
+                        warning = "Predicted shot missed. Try moving the ball."
+                        continue
                     start = pygame.time.get_ticks()
 
             if result is not None:
@@ -352,6 +376,8 @@ def main():
             pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
         if result is None:
             message += "    P hide" if preview else "    P path"
+        if warning:
+            message = warning
         message = f"Level {number}    {message}    N next    E edit"
         if editing:
             message = "Editor    Drag ball, ring or wall top    E to play"

@@ -51,15 +51,9 @@ def choose_edited_move(model, level, fallback):
     moves = [fallback, *edited_moves(level)]
     inputs = torch.tensor([features(level, move) for move in moves])
     ranking = model(inputs).squeeze(1).argsort(descending=True)
-    best = fallback
-    closest = float("inf")
     for index in ranking.tolist():
         move = moves[index]
         path = predict_path(level, move)
-        distance = min(dist(point, level.target) for point in path)
-        if distance < closest:
-            closest = distance
-            best = move
-        if distance < level.target_radius - BALL_RADIUS - 1:
-            break
-    return best
+        if dist(path[-1], level.target) <= level.target_radius - BALL_RADIUS:
+            return move
+    return None
