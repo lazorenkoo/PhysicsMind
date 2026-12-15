@@ -157,6 +157,15 @@ def run_match(model, font, clock):
         clock.tick(60)
 
 
+def draw_map(screen, scores, hits):
+    for move, score in scores.items():
+        point = screen_point((move.x, move.y))
+        color = (35, 55 + int(190 * score), 105 + int(130 * score))
+        pygame.draw.circle(screen, color, point, 6)
+        if move in hits:
+            pygame.draw.circle(screen, "#4ade80", point, 9, 2)
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -171,6 +180,8 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
+    scores = None
+    hits = set()
     model = None
     model_move = None
     running = True
@@ -181,6 +192,7 @@ def main():
 
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_n:
+                    scores = None
                     number += 1
                     level = generate_level(number)
                     platform = Platform(level.ball[0], 160, -15)
@@ -190,11 +202,22 @@ def main():
                 if event.key == pygame.K_r:
                     result = None
                     model_move = None
-                if event.key in (pygame.K_m, pygame.K_v) and result is None and has_weights:
+                if event.key in (pygame.K_m, pygame.K_v, pygame.K_h) and result is None and has_weights:
                     from model import choose_move, load_model
 
                     if model is None:
                         model = load_model(weights)
+                    if event.key == pygame.K_h:
+                        from heatmap import grid_moves, predict_map, check_map
+
+                        dragging = False
+                        hits = set()
+                        if scores is None:
+                            moves = grid_moves(level, platform.angle)
+                            scores = predict_map(model, level, moves)
+                        else:
+                            scores = None
+                        continue
                     if event.key == pygame.K_v:
                         dragging = False
                         running = run_match(model, font, clock)
@@ -210,13 +233,29 @@ def main():
             if result is not None:
                 continue
 
+            if scores is not None:
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_c:
+                    hits = set(check_map(level, scores))
+                if event.type == pygame.MOUSEWHEEL:
+                    angle = max(-60, min(60, platform.angle + event.y))
+                    moves = grid_moves(level, angle)
+                    platform = min(moves, key=lambda m: (m.x - platform.x)**2 + (m.y - platform.y)**2)
+                    scores = predict_map(model, level, moves)
+                    hits = set()
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    x, y = event.pos
+                    for move in scores:
+                        if abs(move.x - x) <= 10 and abs(move.y - (HEIGHT - y)) <= 10:
+                            platform = move
+                            break
+                continue
             platform, dragging = adjust_platform(event, level, platform, dragging)
 
         path = ()
         ball = level.ball
         message = f"Drag    Wheel ({platform.angle} deg)    Space to start"
         if has_weights:
-            message += "    M model    V match"
+            message += "    M model    V match    H map"
         if result is not None:
             elapsed = (pygame.time.get_ticks() - start) / 1000
             last = len(result.trajectory) - 1
@@ -231,6 +270,9 @@ def main():
         if model_move is not None:
             message = f"Model ({model_move.angle} deg)    {message}"
         draw_scene(screen, level, model_move or platform, ball, path)
+        if scores is not None and result is None:
+            draw_map(screen, scores, hits)
+            message = f"Click    Wheel ({platform.angle} deg)    C check    Space shoot    H close"
         message = f"Level {number}    {message}    N for next level"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
