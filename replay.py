@@ -2,7 +2,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from match import RoundReplay
+from match import Match, RoundReplay
 from physics import TIME_STEP, Level, Platform, Result
 
 
@@ -31,7 +31,7 @@ def read_result(data):
     return Result(data["hit"], points)
 
 
-def load_round(filename):
+def load_replay(filename):
     with Path(filename).open(encoding="utf-8") as file:
         data = json.load(file)
 
@@ -50,6 +50,12 @@ def load_round(filename):
             read_result(shots["player"]),
             read_result(shots["model"]),
         )
+        match = Match(**data.get('match', {'rounds': 1}))
     except (KeyError, TypeError) as error:
         raise ValueError("Invalid replay data") from error
+    return level, replay, match
+
+
+def load_round(filename):
+    level, replay, _ = load_replay(filename)
     return level, replay
