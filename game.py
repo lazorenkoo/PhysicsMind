@@ -1,5 +1,6 @@
 import pygame
 
+from levels import generate_level
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
     TIME_STEP, simulate,
@@ -50,6 +51,7 @@ def main():
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
     pygame.display.set_caption("PhysicsMind")
     clock = pygame.time.Clock()
+    number = 1
     level = Level()
     platform = Platform(150, 160, -15)
 
@@ -63,6 +65,12 @@ def main():
                 running = False
 
             if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_n:
+                    number += 1
+                    level = generate_level(number)
+                    platform = Platform(level.ball[0], 160, -15)
+                    dragging = False
+                    result = None
                 if event.key == pygame.K_r:
                     result = None
                 if event.key == pygame.K_SPACE and result is None:
@@ -103,6 +111,7 @@ def main():
                 message = f"{outcome}    R to try again"
 
         draw_scene(screen, level, platform, ball, path)
+        message = f"Level {number}    {message}    N for next level"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
