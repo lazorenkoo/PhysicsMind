@@ -6,7 +6,7 @@ from levels import generate_level, match_levels
 from match import Match, play_round
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
-    TIME_STEP, simulate,
+    TIME_STEP, can_place, simulate,
 )
 
 
@@ -69,15 +69,6 @@ def draw_match(screen, font, match, level, platform, replay, elapsed, message):
     pygame.draw.line(screen, "#475569", (middle, 40), (middle, 40 + PANEL_SIZE[1]))
     caption = f"Round {match.current}/{match.rounds}     {message}"
     screen.blit(font.render(caption, True, "#e2e8f0"), (16, MATCH_SIZE[1] - 32))
-
-
-def can_place(level, platform):
-    for x, y in platform.endpoints():
-        if x < PLATFORM_RADIUS or x > level.wall_x - WALL_WIDTH / 2 - PLATFORM_RADIUS:
-            return False
-        if y < PLATFORM_RADIUS or y >= level.ball[1] - BALL_RADIUS - PLATFORM_RADIUS:
-            return False
-    return True
 
 
 def adjust_platform(event, level, platform, dragging, in_match=False):

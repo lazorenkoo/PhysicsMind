@@ -103,3 +103,12 @@ def simulate(level, platform=None, record=False):
             break
 
     return Result(False, trajectory)
+
+
+def can_place(level, platform):
+    for x, y in platform.endpoints():
+        if x < PLATFORM_RADIUS or x > level.wall_x - WALL_WIDTH / 2 - PLATFORM_RADIUS:
+            return False
+        if y < PLATFORM_RADIUS or y >= level.ball[1] - BALL_RADIUS - PLATFORM_RADIUS:
+            return False
+    return True
