@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pygame
 
+from editor import move_object, pick_object
+from examples import candidate_moves
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -190,6 +192,8 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
+    editing = False
+    selected = None
     scores = None
     hits = set()
     model = None
@@ -199,6 +203,28 @@ def main():
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 running = False
+
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
+                editing = not editing
+                selected = None
+                dragging = False
+                scores = result = model_move = None
+                if not can_place(level, platform):
+                    platform = Platform(level.ball[0], 160, -15)
+                continue
+
+            if editing:
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    x, y = event.pos
+                    selected = pick_object(level, (x, HEIGHT - y))
+                if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    selected = None
+                if event.type == pygame.MOUSEMOTION and selected:
+                    x, y = event.pos
+                    candidate = move_object(level, selected, (x, HEIGHT - y))
+                    if all(can_place(candidate, move) for move in candidate_moves(candidate)):
+                        level = candidate
+                continue
 
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_n:
@@ -279,11 +305,14 @@ def main():
 
         if model_move is not None:
             message = f"Model ({model_move.angle} deg)    {message}"
-        draw_scene(screen, level, model_move or platform, ball, path)
+        move = None if editing else model_move or platform
+        draw_scene(screen, level, move, ball, path)
         if scores is not None and result is None:
             draw_map(screen, scores, hits)
             message = f"Click    Wheel ({platform.angle} deg)    C check    Space shoot    H close"
-        message = f"Level {number}    {message}    N for next level"
+        message = f"Level {number}    {message}    N next    E edit"
+        if editing:
+            message = "Editor    Drag ball, ring or wall top    E to play"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
