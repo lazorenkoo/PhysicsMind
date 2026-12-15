@@ -1,4 +1,5 @@
-from dataclasses import replace
+import json
+from dataclasses import asdict, replace
 from math import dist
 
 from physics import BALL_RADIUS, HEIGHT, WALL_WIDTH, WIDTH
@@ -32,3 +33,10 @@ def move_object(level, name, point):
         if low <= x <= high and 10 <= y <= HEIGHT:
             return replace(level, wall_x=x, wall_height=y)
     return level
+
+
+def save_level(path, level, solution):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"level": asdict(level), "solution": asdict(solution)}
+    with path.open("x", encoding="utf-8") as file:
+        json.dump(data, file, indent=2)

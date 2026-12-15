@@ -7,3 +7,4 @@ __pycache__/
 /replays/
 /experiments.sqlite3*
 /charts/
+/custom_levels/

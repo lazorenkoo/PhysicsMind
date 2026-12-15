@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import move_object, pick_object
+from editor import move_object, pick_object, save_level
 from examples import candidate_moves
 from levels import generate_level, match_levels
 from match import Match, play_round
@@ -193,6 +193,7 @@ def main():
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
     editing = False
+    save_status = None
     selected = None
     scores = None
     hits = set()
@@ -227,6 +228,16 @@ def main():
                 continue
 
             if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_s and result and result.hit and model_move is None:
+                    duration = (len(result.trajectory) - 1) * TIME_STEP
+                    if (pygame.time.get_ticks() - start) / 1000 >= duration and save_status != "Saved":
+                        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                        path = Path(__file__).parent / "custom_levels" / f"{stamp}.json"
+                        try:
+                            save_level(path, level, platform)
+                            save_status = "Saved"
+                        except OSError:
+                            save_status = "Save failed, press S to retry"
                 if event.key == pygame.K_n:
                     scores = None
                     number += 1
@@ -263,6 +274,7 @@ def main():
 
                 if result is None and (event.key == pygame.K_SPACE or model_move):
                     dragging = False
+                    save_status = None
                     result = simulate(level, model_move or platform, record=True)
                     start = pygame.time.get_ticks()
 
@@ -302,6 +314,8 @@ def main():
             if frame == last:
                 outcome = "Hit!" if result.hit else "Miss"
                 message = f"{outcome}    R to try again"
+                if result.hit and model_move is None:
+                    message += "    " + (save_status or "S to save level")
 
         if model_move is not None:
             message = f"Model ({model_move.angle} deg)    {message}"
