@@ -257,7 +257,6 @@ def main():
                     if event.key == pygame.K_h:
                         from heatmap import grid_moves, predict_map, check_map
 
-                        dragging = False
                         hits = set()
                         if scores is None:
                             moves = grid_moves(level, platform.angle)
@@ -281,23 +280,15 @@ def main():
             if result is not None:
                 continue
 
+            old_angle = platform.angle
+            platform, dragging = adjust_platform(event, level, platform, dragging)
             if scores is not None:
                 if event.type == pygame.KEYDOWN and event.key == pygame.K_c:
                     hits = set(check_map(level, scores))
-                if event.type == pygame.MOUSEWHEEL:
-                    angle = max(-60, min(60, platform.angle + event.y))
-                    moves = grid_moves(level, angle)
-                    platform = min(moves, key=lambda m: (m.x - platform.x)**2 + (m.y - platform.y)**2)
+                if platform.angle != old_angle:
+                    moves = grid_moves(level, platform.angle)
                     scores = predict_map(model, level, moves)
                     hits = set()
-                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    x, y = event.pos
-                    for move in scores:
-                        if abs(move.x - x) <= 10 and abs(move.y - (HEIGHT - y)) <= 10:
-                            platform = move
-                            break
-                continue
-            platform, dragging = adjust_platform(event, level, platform, dragging)
 
         path = ()
         ball = level.ball
@@ -323,7 +314,7 @@ def main():
         draw_scene(screen, level, move, ball, path)
         if scores is not None and result is None:
             draw_map(screen, scores, hits)
-            message = f"Click    Wheel ({platform.angle} deg)    C check    Space shoot    H close"
+            message = f"Drag    Wheel ({platform.angle} deg)    C check    Space shoot    H close"
         message = f"Level {number}    {message}    N next    E edit"
         if editing:
             message = "Editor    Drag ball, ring or wall top    E to play"

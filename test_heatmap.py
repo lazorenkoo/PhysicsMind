@@ -32,6 +32,10 @@ def test_map_controls(monkeypatch, tmp_path):
         [event(pygame.MOUSEWHEEL, y=4)],
         [event(pygame.KEYDOWN, key=pygame.K_c)],
         [event(pygame.MOUSEBUTTONDOWN, button=1, pos=(140, 440))],
+        [event(pygame.MOUSEMOTION, pos=(153, 427))],
+        [event(pygame.MOUSEBUTTONUP, button=1, pos=(153, 427))],
+        [event(pygame.MOUSEMOTION, pos=(201, 450))],
+        [event(pygame.MOUSEWHEEL, y=-1)],
         [event(pygame.KEYDOWN, key=pygame.K_SPACE)],
         [event(pygame.QUIT)],
     ]
@@ -42,7 +46,9 @@ def test_map_controls(monkeypatch, tmp_path):
     monkeypatch.setattr(game, "simulate", shot)
     game.main()
 
-    assert draw.call_count == 4
+    assert draw.call_count == 8
     assert not draw.call_args_list[1].args[2]
     assert draw.call_args_list[2].args[2]
-    assert shot.call_args.args[1] == Platform(140, 160, -11)
+    assert draw.call_args_list[6].args[2]
+    assert not draw.call_args_list[7].args[2]
+    assert shot.call_args.args[1] == Platform(153, 173, -12)
