@@ -11,7 +11,12 @@ def screen_point(point):
     return round(x), HEIGHT - round(y)
 
 
-def draw_scene(screen, level, platform, ball):
+def draw_trail(screen, path):
+    for point in path[::5]:
+        pygame.draw.circle(screen, "#7dd3fc", screen_point(point), 2)
+
+
+def draw_scene(screen, level, platform, ball, path=()):
     screen.fill("#101827")
     wall = pygame.Rect(0, 0, WALL_WIDTH, level.wall_height)
     wall.midbottom = (level.wall_x, HEIGHT)
@@ -27,6 +32,7 @@ def draw_scene(screen, level, platform, ball):
     for point in (start, end):
         pygame.draw.circle(screen, color, point, PLATFORM_RADIUS)
 
+    draw_trail(screen, path)
     pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
 
 
@@ -82,19 +88,21 @@ def main():
             if can_place(level, candidate):
                 platform = candidate
 
+        path = ()
         ball = level.ball
         message = f"Drag to move    Wheel to tilt ({platform.angle} deg)    Space to start"
         if result is not None:
             elapsed = (pygame.time.get_ticks() - start) / 1000
             last = len(result.trajectory) - 1
             frame = min(int(elapsed / TIME_STEP), last)
-            ball = result.trajectory[frame]
+            path = result.trajectory[:frame + 1]
+            ball = path[-1]
             message = "R to reset"
             if frame == last:
                 outcome = "Hit!" if result.hit else "Miss"
                 message = f"{outcome}    R to try again"
 
-        draw_scene(screen, level, platform, ball)
+        draw_scene(screen, level, platform, ball, path)
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
