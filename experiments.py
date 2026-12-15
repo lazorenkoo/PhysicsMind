@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 
 def save_run(weights, epochs, seed, learning_rate, batch_size, test_id,
@@ -30,3 +31,30 @@ def save_run(weights, epochs, seed, learning_rate, batch_size, test_id,
               hits, total, fixed_hits, random_rate))
         db.commit()
         return row.lastrowid
+
+
+def history(database="experiments.sqlite3"):
+    if not Path(database).is_file():
+        return []
+    with closing(sqlite3.connect(database)) as db:
+        db.row_factory = sqlite3.Row
+        return db.execute("SELECT * FROM runs ORDER BY id DESC").fetchall()
+
+
+def show_history(database="experiments.sqlite3"):
+    rows = history(database)
+    if not rows:
+        print("No experiments yet. Run benchmark.py first.")
+        return
+
+    print(" ID  Epoch    Hits     Model    Fixed   Random  Test set      Weights")
+    for row in rows:
+        total = row["total"]
+        hits = row["hits"]
+        print(f"{row['id']:3}  {row['epochs']:5}  {hits:3}/{total:<3}  "
+              f"{hits / total:7.1%}  {row['fixed_hits'] / total:7.1%}  "
+              f"{row['random_rate']:7.1%}  {row['test_id'][:12]}  {row['weights']}")
+
+
+if __name__ == "__main__":
+    show_history()

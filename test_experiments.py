@@ -18,3 +18,18 @@ def test_checkpoints(tmp_path):
 
     with pytest.raises(FileExistsError):
         train(data, epochs=2, checkpoint_dir=tmp_path)
+
+
+def test_history(tmp_path, capsys):
+    from experiments import history, save_run, show_history
+
+    database = tmp_path / "runs.sqlite3"
+    assert history(database) == []
+    assert not database.exists()
+    for epoch in (10, 20):
+        save_run(f"{epoch}.pt", epoch, 42, 0.003, 256, "example", 7, 10, 2, 0.15, database)
+
+    assert [row["epochs"] for row in history(database)] == [20, 10]
+    show_history(database)
+    output = capsys.readouterr().out
+    assert "70.0%" in output and "20.0%" in output and "15.0%" in output
