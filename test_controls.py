@@ -41,3 +41,17 @@ def test_model_controls(monkeypatch, tmp_path, with_weights):
     assert shot.args[4]
     assert reset.args[2] == player
     assert not reset.args[4]
+
+
+def test_match_drag():
+    level = Level()
+    platform = Platform(150, 160, -15)
+    click = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(140, 320))
+    moved, dragging = game.adjust_platform(click, level, platform, False, True)
+    assert moved == Platform(200, 200, -15)
+    assert dragging
+
+    motion = pygame.event.Event(pygame.MOUSEMOTION, pos=(700, 320))
+    result, dragging = game.adjust_platform(motion, level, moved, dragging, True)
+    assert result == moved
+    assert not dragging

@@ -79,6 +79,30 @@ def can_place(level, platform):
     return True
 
 
+def adjust_platform(event, level, platform, dragging, in_match=False):
+    if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+        dragging = True
+    if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+        dragging = False
+
+    candidate = platform
+    if dragging and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION):
+        x, y = event.pos
+        if in_match:
+            width, height = PANEL_SIZE
+            if not (0 <= x < width and 40 <= y < 40 + height):
+                return platform, False
+            x = round(x * WIDTH / width)
+            y = round((y - 40) * HEIGHT / height)
+        candidate = Platform(x, HEIGHT - y, platform.angle)
+    if event.type == pygame.MOUSEWHEEL:
+        angle = max(-60, min(60, platform.angle + event.y))
+        candidate = Platform(platform.x, platform.y, angle)
+    if can_place(level, candidate):
+        platform = candidate
+    return platform, dragging
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -127,20 +151,7 @@ def main():
             if result is not None:
                 continue
 
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                dragging = True
-            if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                dragging = False
-
-            candidate = platform
-            if dragging and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION):
-                x, y = event.pos
-                candidate = Platform(x, HEIGHT - y, platform.angle)
-            if event.type == pygame.MOUSEWHEEL:
-                angle = max(-60, min(60, platform.angle + event.y))
-                candidate = Platform(platform.x, platform.y, angle)
-            if can_place(level, candidate):
-                platform = candidate
+            platform, dragging = adjust_platform(event, level, platform, dragging)
 
         path = ()
         ball = level.ball
