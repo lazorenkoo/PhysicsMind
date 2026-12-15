@@ -41,6 +41,28 @@ def history(database="experiments.sqlite3"):
         return db.execute("SELECT * FROM runs ORDER BY id DESC").fetchall()
 
 
+def training_series(database="experiments.sqlite3", run_id=None):
+    rows = history(database)
+    if not rows:
+        raise ValueError("No experiments yet. Run benchmark.py first.")
+
+    selected = rows[0]
+    if run_id is not None:
+        for row in rows:
+            if row["id"] == run_id:
+                selected = row
+                break
+        else:
+            raise ValueError("Unknown checkpoint ID")
+
+    folder = Path(selected["weights"]).parent
+    series = []
+    for row in rows:
+        if Path(row["weights"]).parent == folder and row["test_id"] == selected["test_id"]:
+            series.append(row)
+    return sorted(series, key=lambda row: row["epochs"])
+
+
 def show_history(database="experiments.sqlite3"):
     rows = history(database)
     if not rows:

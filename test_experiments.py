@@ -82,3 +82,17 @@ def test_overlapping_levels(tmp_path):
     with pytest.raises(ValueError, match="overlap"):
         run_experiment(training, testing, epochs=1, output=tmp_path,
                        database=tmp_path / "runs.sqlite3")
+
+
+def test_training_series(tmp_path):
+    from experiments import save_run, training_series
+
+    db = tmp_path / "runs.sqlite3"
+    for folder, epoch, test_id in [("a", 20, "x"), ("a", 10, "x"),
+                                   ("a", 30, "y"), ("b", 10, "x")]:
+        save_run(f"{folder}/{epoch}.pt", epoch, 42, 0.003, 256, test_id, 7, 10, 2, 0.15, db)
+
+    assert [row["id"] for row in training_series(db)] == [4]
+    assert [row["id"] for row in training_series(db, 1)] == [2, 1]
+    with pytest.raises(ValueError, match="Unknown"):
+        training_series(db, 99)
