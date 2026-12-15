@@ -1,9 +1,11 @@
+from datetime import datetime
 from pathlib import Path
 
 import pygame
 
 from levels import generate_level, match_levels
 from match import Match, play_round
+from replay import save_round
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_RADIUS, WALL_WIDTH, WIDTH, Level, Platform,
     TIME_STEP, can_place, simulate,
@@ -98,6 +100,8 @@ def adjust_platform(event, level, platform, dragging, in_match=False):
 def run_match(model, font, clock):
     screen = pygame.display.set_mode(MATCH_SIZE)
     match = Match()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    folder = Path(__file__).parent / "replays" / stamp
     levels = match_levels(match.rounds)
     level = levels[0]
     platform = Platform(level.ball[0], 160, -15)
@@ -137,7 +141,13 @@ def run_match(model, font, clock):
             elapsed = (pygame.time.get_ticks() - start) / 1000
             message = "Playing"
             if replay.complete(elapsed):
-                match.record(replay.player.hit, replay.model.hit)
+                if not match.scored:
+                    filename = folder / f"round-{match.current:02}.json"
+                    try:
+                        save_round(filename, level, replay, match)
+                    except OSError as error:
+                        print(f"Could not save replay: {error}")
+                    match.record(replay.player.hit, replay.model.hit)
                 player = "Hit" if replay.player.hit else "Miss"
                 opponent = "Hit" if replay.model.hit else "Miss"
                 message = f"You: {player}    Model: {opponent}    R to practice"

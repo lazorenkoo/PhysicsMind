@@ -6,13 +6,15 @@ from match import RoundReplay
 from physics import TIME_STEP, Level, Platform, Result
 
 
-def save_round(filename, level, replay):
+def save_round(filename, level, replay, match=None):
     data = {
         "version": 1,
         "time_step": TIME_STEP,
         "level": asdict(level),
         "round": asdict(replay),
     }
+    if match is not None:
+        data["match"] = asdict(match)
     path = Path(filename)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as file:

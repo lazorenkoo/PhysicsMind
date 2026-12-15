@@ -1,3 +1,4 @@
+import json
 from unittest.mock import Mock
 
 import pygame
@@ -98,3 +99,13 @@ def test_full_match(monkeypatch, tmp_path):
     assert snapshots[-1][0] == 10
     assert "Final" in snapshots[-1][2]
     assert solo.call_args.args[2] == Platform(150, 160, -15)
+
+    files = sorted((tmp_path / "replays").glob("*/round-*.json"))
+    assert len(files) == 10
+    for number, path in enumerate(files, start=1):
+        data = json.loads(path.read_text())
+        assert data["match"]["current"] == number
+        assert not data["match"]["scored"]
+        assert path.name == f"round-{number:02}.json"
+    assert json.loads(files[0].read_text())["match"]["player_score"] == 0
+    assert json.loads(files[1].read_text())["match"]["player_score"] == 1
