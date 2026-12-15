@@ -55,3 +55,46 @@ def test_match_drag():
     result, dragging = game.adjust_platform(motion, level, moved, dragging, True)
     assert result == moved
     assert not dragging
+
+
+def test_full_match(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    torch.save(create_model().state_dict(), tmp_path / "model.pt")
+    monkeypatch.setattr(game, "match_levels", lambda count: [Level()] * count)
+
+    def key(code):
+        return [pygame.event.Event(pygame.KEYDOWN, key=code)]
+
+    frames = [key(pygame.K_v), key(pygame.K_n)]
+    frames.append([pygame.event.Event(pygame.MOUSEWHEEL, y=4)])
+    frames.extend([key(pygame.K_SPACE), [], key(pygame.K_r)])
+    frames.extend([key(pygame.K_SPACE), [], key(pygame.K_n)])
+    for _ in range(9):
+        frames.extend([key(pygame.K_SPACE), [], key(pygame.K_n)])
+    frames.extend([key(pygame.K_ESCAPE), [pygame.event.Event(pygame.QUIT)]])
+
+    ticks = [0, 0, 5100] * 11 + [5200]
+    monkeypatch.setattr(pygame.time, "get_ticks", Mock(side_effect=ticks))
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    snapshots = []
+
+    def capture(screen, font, match, level, platform, replay, elapsed, message):
+        snapshots.append((match.current, match.player_score, message))
+        draw(screen, font, match, level, platform, replay, elapsed, message)
+
+    draw = game.draw_match
+    monkeypatch.setattr(game, "draw_match", capture)
+    solo = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", solo)
+    game.main()
+
+    assert snapshots[0][:2] == (1, 0)
+    assert snapshots[2][:2] == (1, 0)
+    assert snapshots[3][:2] == (1, 1)
+    assert "Practice" in snapshots[4][2]
+    assert snapshots[7][:2] == (2, 1)
+    assert snapshots[-1][0] == 10
+    assert "Final" in snapshots[-1][2]
+    assert solo.call_args.args[2] == Platform(150, 160, -15)
