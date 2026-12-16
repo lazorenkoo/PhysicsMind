@@ -138,3 +138,31 @@ def test_editor_shortcuts(monkeypatch):
     assert walls[1][-1].surface == "spring"
     assert walls[4] != walls[3]
     assert walls[5] == walls[3] == walls[1]
+
+
+def test_draft_controls(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (250, 300))
+    event = pygame.event.Event
+
+    def key(code, mod=0):
+        return event(pygame.KEYDOWN, key=code, mod=mod)
+
+    frames = [
+        [key(pygame.K_e), key(pygame.K_l), key(pygame.K_s)],
+        [key(pygame.K_b), key(pygame.K_s)],
+        [key(pygame.K_DELETE), key(pygame.K_l)],
+        [key(pygame.K_l)],
+        [key(pygame.K_z, pygame.KMOD_CTRL), event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    levels = [call.args[1] for call in draw.call_args_list]
+    assert len(list((tmp_path / "custom_levels").glob("*.json"))) == 2
+    assert levels[1].walls[-1].surface == "spring"
+    assert levels[0] == levels[3] == Level()
+    assert levels[1] == levels[2] == levels[4]

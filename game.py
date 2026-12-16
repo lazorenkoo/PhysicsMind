@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
+from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level, load_level
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -229,6 +229,8 @@ def main():
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
     history = []
+    folder = Path(__file__).parent / "custom_levels"
+    last_file = None
     editing = False
     edited = False
     warning = None
@@ -258,6 +260,35 @@ def main():
                 ctrl = getattr(event, "mod", 0) & pygame.KMOD_CTRL
                 x, y = pygame.mouse.get_pos()
                 point = x, HEIGHT - y
+                if event.key == pygame.K_s:
+                    stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                    try:
+                        save_level(folder / f"{stamp}.json", level, platform, draft=True)
+                        last_file = None
+                        warning = "Draft saved"
+                    except OSError:
+                        warning = "Save failed. Press S to retry"
+                    continue
+                if event.key == pygame.K_l:
+                    selected = None
+                    try:
+                        paths = sorted(folder.glob("*.json"), reverse=True)
+                        if not paths:
+                            warning = "No saved levels"
+                            continue
+                        index = 0
+                        if last_file in paths:
+                            index = (paths.index(last_file) + 1) % len(paths)
+                        last_file = paths[index]
+                        loaded, board = load_level(last_file)
+                    except (OSError, ValueError):
+                        warning = "Cannot load file. Press L for next"
+                        continue
+                    if (level, platform) != (loaded, board):
+                        history.append((level, platform, edited))
+                        level, platform, edited = loaded, board, True
+                    warning = f"Loaded {index + 1}/{len(paths)}   {last_file.stem}   L next"
+                    continue
                 if ctrl and event.key == pygame.K_z:
                     if history:
                         level, platform, edited = history.pop()
@@ -336,9 +367,10 @@ def main():
                     duration = (len(result.trajectory) - 1) * TIME_STEP
                     if (pygame.time.get_ticks() - start) / 1000 >= duration and save_status != "Saved":
                         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-                        path = Path(__file__).parent / "custom_levels" / f"{stamp}.json"
+                        path = folder / f"{stamp}.json"
                         try:
                             save_level(path, level, platform)
+                            last_file = None
                             save_status = "Saved"
                         except OSError:
                             save_status = "Save failed, press S to retry"
@@ -449,7 +481,7 @@ def main():
             for item in level.segments():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
-            message = warning or "Drag draw/move   Ends resize   B spring   Middle soft   Right delete   E play"
+            message = warning or "Drag draw/move   B spring   Middle soft   Right delete   S save   L load   E play"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
