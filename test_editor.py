@@ -1,6 +1,6 @@
 import json
 
-from editor import move_object, pick_object, save_level
+from editor import add_spring, edit_wall, wall_drag, move_object, pick_object, save_level
 from physics import Level, Platform, simulate
 
 
@@ -19,3 +19,20 @@ def test_edit_and_save(tmp_path):
     data = json.loads(path.read_text())
     assert data["level"]["wall_x"] == 365
     assert Platform(**data["solution"]) == solution
+
+
+def test_edit_spring(tmp_path):
+    level = Level()
+    assert add_spring(level, level.ball) == level
+    assert add_spring(level, (10, 50)) == level
+    level = add_spring(level, (200, 300))
+    drag = wall_drag(level, (170, 300))
+    assert edit_wall(level, drag, (170, 300), "surface") == level
+    moved = edit_wall(level, drag, (180, 240))
+    spring = moved.walls[-1]
+    assert spring.start == (180, 240)
+    assert spring.end == (240, 240)
+    path = tmp_path / "spring.json"
+    save_level(path, moved, Platform(150, 100, 0))
+    assert json.loads(path.read_text())["level"]["walls"][-1]["surface"] == "spring"
+    assert len(edit_wall(moved, wall_drag(moved, spring.end), spring.end, "delete").walls) == 1

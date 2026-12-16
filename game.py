@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
+from editor import add_spring, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -55,9 +55,16 @@ def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc"):
         for item in level.walls:
             a, b = screen_point(item.start), screen_point(item.end)
             color = "#2dd4bf" if item.surface == "soft" else "#64748b"
+            if item.surface == "spring":
+                color = "#f97316"
             pygame.draw.line(screen, color, a, b, WALL_WIDTH)
             for point in (a, b):
                 pygame.draw.circle(screen, color, point, WALL_WIDTH // 2)
+            if item.surface == "spring":
+                x, y = a
+                for offset in (10, 30, 50):
+                    cx = x + offset
+                    pygame.draw.lines(screen, "white", False, [(cx-5, y+3), (cx, y-3), (cx+5, y+3)], 2)
     pygame.draw.line(screen, "#94a3b8", (0, HEIGHT), (WIDTH, HEIGHT), 3)
 
     target = screen_point(level.target)
@@ -246,6 +253,17 @@ def main():
                 scores = result = model_move = None
                 continue
 
+            if editing and event.type == pygame.KEYDOWN and event.key == pygame.K_b:
+                x, y = pygame.mouse.get_pos()
+                candidate = add_spring(level, (x, HEIGHT - y))
+                board = fit_platform(candidate, platform)
+                if board and candidate != level:
+                    level, platform = candidate, board
+                    edited = True
+                else:
+                    warning = "No room for spring"
+                selected = None
+                continue
             if editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
                 x, y = event.pos
                 point = x, HEIGHT - y
@@ -408,7 +426,7 @@ def main():
             for item in level.segments():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
-            message = "Drag draw/move    Ends resize    Middle soft    Right delete    E play"
+            message = warning or "Drag draw/move   Ends resize   B spring   Middle soft   Right delete   E play"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()

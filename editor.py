@@ -75,7 +75,7 @@ def wall_drag(level, point):
         wall = walls[i]
         for end in ("start", "end"):
             if dist(point, getattr(wall, end)) <= 10:
-                return i, end, point
+                return i, "move" if wall.surface == "spring" else end, point
         if wall.collider().point_query(point).distance <= 0:
             return i, "move", point
     return len(walls), "new", point
@@ -89,6 +89,8 @@ def edit_wall(level, drag, point, action=None):
             return level
         if action == "delete":
             walls.pop(i)
+        elif walls[i].surface == "spring":
+            return level
         else:
             surface = "soft" if walls[i].surface == "normal" else "normal"
             walls[i] = replace(walls[i], surface=surface)
@@ -112,3 +114,13 @@ def edit_wall(level, drag, point, action=None):
         return level
     walls[i:i+1] = [wall]
     return replace(level, walls=tuple(walls))
+
+
+def add_spring(level, point):
+    x, y = point
+    if not (38 <= x <= WIDTH - 38 and 8 <= y <= HEIGHT - 8):
+        return level
+    spring = Wall((x - 30, y), (x + 30, y), "spring")
+    if spring.collider().point_query(level.ball).distance < BALL_RADIUS:
+        return level
+    return replace(level, walls=level.segments() + (spring,))
