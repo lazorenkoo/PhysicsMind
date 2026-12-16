@@ -4,7 +4,7 @@ from math import dist
 
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_LENGTH, PLATFORM_RADIUS, WALL_WIDTH, WIDTH,
-    Platform, can_place,
+    Platform, Wall, can_place,
 )
 
 
@@ -14,7 +14,7 @@ def pick_object(level, point):
     if dist(point, level.target) <= level.target_radius:
         return "target"
     x, y = point
-    if abs(x - level.wall_x) <= WALL_WIDTH / 2 and 0 <= y <= level.wall_height:
+    if level.walls is None and abs(x - level.wall_x) <= WALL_WIDTH / 2 and 0 <= y <= level.wall_height:
         return "wall"
     return None
 
@@ -24,6 +24,10 @@ def move_object(level, name, point):
     left = level.wall_x - WALL_WIDTH / 2
     right = level.wall_x + WALL_WIDTH / 2
     radius = level.target_radius
+    if level.walls is not None:
+        left, right = WIDTH, 0
+        if name == "ball" and any(w.collider().point_query(point).distance < BALL_RADIUS for w in level.walls):
+            return level
     if name == "ball":
         if BALL_RADIUS <= x <= left - BALL_RADIUS and BALL_RADIUS <= y <= HEIGHT - BALL_RADIUS:
             return replace(level, ball=point)
@@ -51,8 +55,60 @@ def fit_platform(level, platform):
 
     margin = PLATFORM_LENGTH / 2 + PLATFORM_RADIUS
     right = level.wall_x - WALL_WIDTH / 2 - margin
+    if level.walls is not None:
+        right = WIDTH - margin
     x = min(max(level.ball[0], margin), right)
     flat = Platform(x, level.ball[1] // 3, 0)
     if can_place(level, flat):
         return flat
+    if level.walls is not None:
+        for y in range(10, int(level.ball[1]), 40):
+            for cx in range(int(margin), int(right) + 1, 60):
+                if can_place(level, Platform(cx, y, 0)):
+                    return Platform(cx, y, 0)
     return None
+
+
+def wall_drag(level, point):
+    walls = level.segments()
+    for i in reversed(range(len(walls))):
+        wall = walls[i]
+        for end in ("start", "end"):
+            if dist(point, getattr(wall, end)) <= 10:
+                return i, end, point
+        if wall.collider().point_query(point).distance <= 0:
+            return i, "move", point
+    return len(walls), "new", point
+
+
+def edit_wall(level, drag, point, action=None):
+    i, part, origin = drag
+    walls = list(level.segments())
+    if action:
+        if part == "new":
+            return level
+        if action == "delete":
+            walls.pop(i)
+        else:
+            surface = "soft" if walls[i].surface == "normal" else "normal"
+            walls[i] = replace(walls[i], surface=surface)
+        return replace(level, walls=tuple(walls))
+
+    if part == "new":
+        wall = Wall(origin, point)
+    elif part == "move":
+        dx, dy = point[0] - origin[0], point[1] - origin[1]
+        a, b = walls[i].start, walls[i].end
+        wall = Wall((a[0]+dx, a[1]+dy), (b[0]+dx, b[1]+dy), walls[i].surface)
+    else:
+        wall = replace(walls[i], **{part: point})
+
+    for x, y in (wall.start, wall.end):
+        if not (0 <= x <= WIDTH and 0 <= y <= HEIGHT):
+            return level
+    if dist(wall.start, wall.end) < 16:
+        return level
+    if wall.collider().point_query(level.ball).distance < BALL_RADIUS:
+        return level
+    walls[i:i+1] = [wall]
+    return replace(level, walls=tuple(walls))
