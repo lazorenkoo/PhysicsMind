@@ -14,12 +14,30 @@ TIME_STEP = 1 / 120
 
 
 @dataclass(frozen=True)
+class Wall:
+    start: tuple
+    end: tuple
+    surface: str = "normal"
+
+    def collider(self):
+        shape = pymunk.Segment(None, self.start, self.end, WALL_WIDTH / 2)
+        shape.update(pymunk.Transform.identity())
+        return shape
+
+
+@dataclass(frozen=True)
 class Level:
     ball: tuple[float, float] = (150, 520)
     target: tuple[float, float] = (580, 180)
     target_radius: float = 32
     wall_x: float = 360
     wall_height: float = 110
+    walls: tuple[Wall, ...] | None = None
+
+    def segments(self):
+        if self.walls is not None:
+            return self.walls
+        return (Wall((self.wall_x, 0), (self.wall_x, self.wall_height)),)
 
 
 @dataclass(frozen=True)
@@ -47,6 +65,15 @@ def add_obstacles(space, level):
     floor.elasticity = 0.4
     floor.friction = 0.8
 
+    if level.walls is not None:
+        space.add(floor)
+        for item in level.walls:
+            wall = pymunk.Segment(space.static_body, item.start, item.end, WALL_WIDTH / 2)
+            wall.elasticity = 0 if item.surface == "soft" else 0.7
+            wall.friction = 0.8
+            space.add(wall)
+        return
+
     left = level.wall_x - WALL_WIDTH / 2
     right = level.wall_x + WALL_WIDTH / 2
     wall = pymunk.Poly(space.static_body, [
@@ -71,6 +98,8 @@ def create_world(level, platform=None):
     ball = pymunk.Body()
     ball.position = level.ball
     shape = pymunk.Circle(ball, BALL_RADIUS)
+    if level.walls is not None:
+        shape.friction = 0.7
     shape.mass = 1
     shape.elasticity = 0.9
     space.add(ball, shape)
@@ -106,8 +135,14 @@ def simulate(level, platform=None, record=False):
 
 
 def can_place(level, platform):
+    right = level.wall_x - WALL_WIDTH / 2
+    if level.walls is not None:
+        right = WIDTH
+        for item in level.walls:
+            if item.collider().segment_query(*platform.endpoints(), PLATFORM_RADIUS):
+                return False
     for x, y in platform.endpoints():
-        if x < PLATFORM_RADIUS or x > level.wall_x - WALL_WIDTH / 2 - PLATFORM_RADIUS:
+        if x < PLATFORM_RADIUS or x > right - PLATFORM_RADIUS:
             return False
         if y < PLATFORM_RADIUS or y >= level.ball[1] - BALL_RADIUS - PLATFORM_RADIUS:
             return False

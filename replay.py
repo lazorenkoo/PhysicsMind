@@ -4,7 +4,7 @@ from math import isfinite
 from pathlib import Path
 
 from match import Match, RoundReplay
-from physics import TIME_STEP, Level, Platform, Result
+from physics import TIME_STEP, Level, Platform, Result, Wall
 
 
 def save_round(filename, level, replay, match=None):
@@ -46,6 +46,10 @@ def load_replay(filename):
         scene = data["level"]
         scene["ball"] = tuple(scene["ball"])
         scene["target"] = tuple(scene["target"])
+        if scene.get("walls") is not None:
+            scene["walls"] = tuple(
+                Wall(tuple(w["start"]), tuple(w["end"]), w["surface"]) for w in scene["walls"]
+            )
         level = Level(**scene)
         shots = data["round"]
         replay = RoundReplay(

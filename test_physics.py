@@ -2,7 +2,7 @@ from math import dist
 
 import pytest
 
-from physics import BALL_RADIUS, TIME_STEP, Level, Platform, simulate
+from physics import BALL_RADIUS, TIME_STEP, Level, Platform, Wall, can_place, simulate
 
 
 def test_free_fall():
@@ -40,3 +40,14 @@ def test_target_hit():
     quick = simulate(level, platform)
     assert quick.hit
     assert quick.trajectory == []
+
+
+def test_custom_walls():
+    ramp = Wall((50, 200), (250, 160), "soft")
+    level = Level(walls=(ramp, Wall((300, 0), (300, 300))))
+    assert not can_place(level, Platform(150, 180, 0))
+    assert not can_place(level, Platform(310, 100, 0))
+    assert can_place(level, Platform(500, 100, 0))
+    path = simulate(level, record=True).trajectory
+    assert path[150][0] > 180
+    assert max(y for x, y in path[110:160]) < 210
