@@ -226,3 +226,29 @@ def test_help_and_broken_draft(monkeypatch, tmp_path):
     game.main()
     help_panel.assert_called_once()
     assert [c.args[1] for c in draw.call_args_list] == [Level(), Level(), saved]
+
+
+def test_level_library(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    folder = tmp_path / "custom_levels"
+    saved = game.add_spring(Level(), (200, 300))
+    game.save_level(folder / "1.json", saved, Platform(150, 160, -15), draft=True)
+    (folder / "2.json").write_text("{")
+
+    def key(code):
+        return pygame.event.Event(pygame.KEYDOWN, key=code)
+
+    frames = [
+        [key(pygame.K_e), key(pygame.K_F2), key(pygame.K_RETURN)],
+        [key(pygame.K_DOWN), key(pygame.K_ESCAPE)],
+        [key(pygame.K_F2), key(pygame.K_UP), key(pygame.K_RETURN)],
+        [pygame.event.Event(pygame.KEYDOWN, key=pygame.K_z, mod=pygame.KMOD_CTRL),
+         pygame.event.Event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    assert [c.args[1] for c in draw.call_args_list] == [Level(), Level(), saved, Level()]

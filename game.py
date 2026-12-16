@@ -220,6 +220,19 @@ def draw_map(screen, scores, hits):
             pygame.draw.circle(screen, "#4ade80", point, 9, 2)
 
 
+def draw_library(screen, font, paths, index):
+    pygame.draw.rect(screen, "#1c2a40", (132, 82, 536, 436), border_radius=8)
+    title = f"Saved levels    {index + 1} / {len(paths)}"
+    screen.blit(font.render(title, True, "#7dd3fc"), (156, 100))
+    start = index // 10 * 10
+    for row, path in enumerate(paths[start:start + 10]):
+        y = 144 + row * 35
+        if start + row == index:
+            pygame.draw.rect(screen, "#334e70", (146, y - 5, 508, 30))
+        label = font.render(path.stem[:40], True, "#e2e8f0")
+        screen.blit(label, (156, y), (0, 0, 486, 30))
+
+
 def draw_editor_help(screen, font):
     lines = [
         "Editor controls",
@@ -232,7 +245,7 @@ def draw_editor_help(screen, font):
         "G    Toggle grid snapping",
         "Ctrl+D    Copy wall or spring under cursor",
         "Ctrl+Z    Undo last change",
-        "S    Save draft      L    Cycle through saved levels",
+        "S    Save draft      L    Next level    F2    Library",
         "E    Leave editor      Space    Shoot in play mode",
         "F1 / Esc    Close help",
     ]
@@ -260,6 +273,7 @@ def main():
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
     editing = False
+    library = []
     show_help = False
     grid = False
     edited = False
@@ -279,6 +293,27 @@ def main():
 
             if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
                 warning = None
+            if library:
+                if event.type != pygame.KEYDOWN:
+                    continue
+                if event.key in (pygame.K_ESCAPE, pygame.K_F2):
+                    library = []
+                elif event.key in (pygame.K_UP, pygame.K_DOWN):
+                    step = 1 if event.key == pygame.K_DOWN else -1
+                    index = (index + step) % len(library)
+                elif event.key == pygame.K_RETURN:
+                    try:
+                        loaded, board = load_level(library[index])
+                    except (OSError, ValueError):
+                        warning = "Cannot open this file. Select another level."
+                        continue
+                    if (level, platform) != (loaded, board):
+                        history.append((level, platform, edited))
+                        level, platform, edited = loaded, board, True
+                    last_file = library[index]
+                    library = []
+                    warning = f"Loaded {last_file.stem}"
+                continue
             if editing and event.type == pygame.KEYDOWN and event.key == pygame.K_F1:
                 show_help = not show_help
                 selected = None
@@ -298,6 +333,13 @@ def main():
                 ctrl = getattr(event, "mod", 0) & pygame.KMOD_CTRL
                 x, y = pygame.mouse.get_pos()
                 point = x, HEIGHT - y
+                if event.key == pygame.K_F2:
+                    selected = None
+                    library = sorted(folder.glob("*.json"), reverse=True)
+                    if not library:
+                        warning = "No saved levels"
+                    index = library.index(last_file) if last_file in library else 0
+                    continue
                 if event.key == pygame.K_g:
                     grid = not grid
                     selected = None
@@ -529,7 +571,10 @@ def main():
             for item in level.segments():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
-            message = warning or "F1 help   Drag walls   B spring   G grid   S save   L load   E play"
+            message = warning or "F1 help   F2 library   Drag walls   B spring   G grid   S save   L load   E play"
+            if library:
+                draw_library(screen, font, library, index)
+                message = warning or "Up / Down select    Enter load    Esc cancel"
             if show_help:
                 draw_editor_help(screen, font)
                 message = "F1 or Esc to close help"
