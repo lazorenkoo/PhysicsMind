@@ -1,6 +1,8 @@
 import json
 
-from editor import add_spring, edit_wall, wall_drag, move_object, pick_object, save_level
+import pytest
+
+from editor import load_level, add_spring, edit_wall, wall_drag, move_object, pick_object, save_level
 from physics import Level, Platform, simulate
 
 
@@ -36,3 +38,24 @@ def test_edit_spring(tmp_path):
     save_level(path, moved, Platform(150, 100, 0))
     assert json.loads(path.read_text())["level"]["walls"][-1]["surface"] == "spring"
     assert len(edit_wall(moved, wall_drag(moved, spring.end), spring.end, "delete").walls) == 1
+
+
+def test_load_draft_and_old_solution(tmp_path):
+    path = tmp_path / "draft.json"
+    level = add_spring(Level(), (200, 300))
+    level = edit_wall(level, wall_drag(level, (360, 60)), (360, 60), "surface")
+    platform = Platform(150, 100, -10)
+    save_level(path, level, platform, draft=True)
+    assert load_level(path) == (level, platform)
+    data = json.loads(path.read_text())
+    assert "solution" not in data
+    data["level"]["walls"][1]["end"][1] += 5
+    path.write_text(json.dumps(data))
+    with pytest.raises(ValueError):
+        load_level(path)
+    old = tmp_path / "old.json"
+    save_level(old, Level(), platform)
+    data = json.loads(old.read_text())
+    del data["level"]["walls"]
+    old.write_text(json.dumps(data))
+    assert load_level(old) == (Level(), platform)

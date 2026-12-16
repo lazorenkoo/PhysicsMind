@@ -1,10 +1,10 @@
 import json
 from dataclasses import asdict, replace
-from math import dist
+from math import dist, isfinite
 
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_LENGTH, PLATFORM_RADIUS, WALL_WIDTH, WIDTH,
-    Platform, Wall, can_place,
+    Level, Platform, Wall, can_place,
 )
 
 
@@ -42,9 +42,10 @@ def move_object(level, name, point):
     return level
 
 
-def save_level(path, level, solution):
+def save_level(path, level, solution, draft=False):
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = {"level": asdict(level), "solution": asdict(solution)}
+    key = "platform" if draft else "solution"
+    data = {"level": asdict(level), key: asdict(solution)}
     with path.open("x", encoding="utf-8") as file:
         json.dump(data, file, indent=2)
 
@@ -136,3 +137,46 @@ def duplicate_wall(level, point):
         if moved != level and moved.walls[i] not in walls:
             return replace(level, walls=walls + (moved.walls[i],))
     return level
+
+
+def read_point(point, margin=0):
+    x, y = point
+    if not (margin <= x <= WIDTH - margin and margin <= y <= HEIGHT - margin):
+        raise ValueError("Point outside level")
+    return x, y
+
+
+def load_level(path):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        scene = data["level"]
+        level = Level(**scene)
+        if not BALL_RADIUS <= level.target_radius <= HEIGHT / 2:
+            raise ValueError("Invalid target size")
+        if not 0 < level.wall_x < WIDTH or not 0 < level.wall_height <= HEIGHT:
+            raise ValueError("Invalid wall")
+        ball = read_point(level.ball, BALL_RADIUS)
+        target = read_point(level.target, level.target_radius)
+        walls = None
+        if level.walls is not None:
+            walls = []
+            for item in level.walls:
+                a = read_point(item["start"])
+                b = read_point(item["end"])
+                surface = item["surface"]
+                if surface not in ("normal", "soft", "spring") or dist(a, b) < 16:
+                    raise ValueError("Invalid segment")
+                if surface == "spring" and b != (a[0] + 60, a[1]):
+                    raise ValueError("Invalid spring")
+                wall = Wall(a, b, surface)
+                if wall.collider().point_query(ball).distance < BALL_RADIUS:
+                    raise ValueError("Blocked ball")
+                walls.append(wall)
+            walls = tuple(walls)
+        level = replace(level, ball=ball, target=target, walls=walls)
+        platform = Platform(**data.get("platform", data.get("solution")))
+        if not all(map(isfinite, (platform.x, platform.y, platform.angle))) or not can_place(level, platform):
+            raise ValueError("Invalid platform")
+        return level, platform
+    except (TypeError, KeyError, OverflowError) as error:
+        raise ValueError("Invalid level data") from error
