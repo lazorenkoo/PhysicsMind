@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pygame
 
+from editor import GRID_STEP, grid_drag, snap
 from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level, load_level
 from levels import generate_level, match_levels
 from match import Match, play_round
@@ -45,8 +46,13 @@ def draw_trail(screen, path, color):
         pygame.draw.circle(screen, color, screen_point(point), 2)
 
 
-def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc"):
+def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc", grid=False):
     screen.fill("#101827")
+    if grid:
+        for x in range(0, WIDTH, GRID_STEP):
+            pygame.draw.line(screen, "#1c2a40", (x, 0), (x, HEIGHT))
+        for y in range(0, HEIGHT, GRID_STEP):
+            pygame.draw.line(screen, "#1c2a40", (0, y), (WIDTH, y))
     if level.walls is None:
         wall = pygame.Rect(0, 0, WALL_WIDTH, level.wall_height)
         wall.midbottom = (level.wall_x, HEIGHT)
@@ -232,6 +238,7 @@ def main():
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
     editing = False
+    grid = False
     edited = False
     warning = None
     preview = False
@@ -260,6 +267,10 @@ def main():
                 ctrl = getattr(event, "mod", 0) & pygame.KMOD_CTRL
                 x, y = pygame.mouse.get_pos()
                 point = x, HEIGHT - y
+                if event.key == pygame.K_g:
+                    grid = not grid
+                    selected = None
+                    continue
                 if event.key == pygame.K_s:
                     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
                     try:
@@ -301,7 +312,7 @@ def main():
                 elif event.key == pygame.K_DELETE:
                     candidate = edit_wall(level, wall_drag(level, point), point, "delete")
                 elif event.key == pygame.K_b:
-                    candidate = add_spring(level, point)
+                    candidate = add_spring(level, snap(point) if grid else point)
                 else:
                     continue
             elif editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
@@ -336,10 +347,16 @@ def main():
                 selected = None
             if selected and event.type == pygame.MOUSEMOTION:
                 x, y = event.pos
+                point = x, HEIGHT - y
                 if isinstance(selected, tuple):
-                    candidate = edit_wall(original, selected, (x, HEIGHT - y))
+                    drag = selected
+                    if grid:
+                        drag, point = grid_drag(original, selected, point)
+                    candidate = edit_wall(original, drag, point)
                 else:
-                    candidate = move_object(level, selected, (x, HEIGHT - y))
+                    if editing and grid:
+                        point = snap(point)
+                    candidate = move_object(level, selected, point)
                 board = fit_platform(candidate, platform)
                 if board and level != candidate:
                     if not drag_saved:
@@ -464,7 +481,7 @@ def main():
         if model_move is not None:
             message = f"Model ({model_move.angle} deg)    {message}"
         move = None if editing else model_move or platform
-        draw_scene(screen, level, move, ball, path)
+        draw_scene(screen, level, move, ball, path, grid=editing and grid)
         if scores is not None and result is None:
             draw_map(screen, scores, hits)
             message = f"Drag    Wheel ({platform.angle}°)    C check    Space shoot    H close"
@@ -481,7 +498,7 @@ def main():
             for item in level.segments():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
-            message = warning or "Drag draw/move   B spring   Middle soft   Right delete   S save   L load   E play"
+            message = warning or "Drag walls   B spring   G grid   Middle soft   Right delete   S save   L load   E play"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()

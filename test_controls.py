@@ -166,3 +166,35 @@ def test_draft_controls(monkeypatch, tmp_path):
     assert levels[1].walls[-1].surface == "spring"
     assert levels[0] == levels[3] == Level()
     assert levels[1] == levels[2] == levels[4]
+
+
+def test_grid_controls(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (253, 303))
+    event = pygame.event.Event
+
+    def drag(start, end):
+        return [event(pygame.MOUSEBUTTONDOWN, button=1, pos=start),
+                event(pygame.MOUSEMOTION, pos=end),
+                event(pygame.MOUSEBUTTONUP, button=1, pos=end)]
+
+    frames = [
+        [event(pygame.KEYDOWN, key=pygame.K_e)],
+        [event(pygame.KEYDOWN, key=pygame.K_g), event(pygame.KEYDOWN, key=pygame.K_b)],
+        drag((173, 202), (323, 224)),
+        drag((237, 208), (280, 225)),
+        drag((150, 80), (132, 112)),
+        [event(pygame.KEYDOWN, key=pygame.K_g), event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    calls = draw.call_args_list
+    assert [c.kwargs["grid"] for c in calls] == [False, True, True, True, True, False]
+    level = calls[-1].args[1]
+    assert level.walls[1].start == (230, 300)
+    assert level.walls[2].start == (220, 380)
+    assert level.walls[2].end == (360, 360)
+    assert level.ball == (140, 480)

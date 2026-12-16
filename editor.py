@@ -180,3 +180,27 @@ def load_level(path):
         return level, platform
     except (TypeError, KeyError, OverflowError) as error:
         raise ValueError("Invalid level data") from error
+
+
+GRID_STEP = 20
+
+
+def snap(point):
+    return tuple(round(n / GRID_STEP) * GRID_STEP for n in point)
+
+
+def grid_drag(level, drag, point):
+    i, part, origin = drag
+    if part == "new":
+        return (i, part, snap(origin)), snap(point)
+    if part != "move":
+        return drag, snap(point)
+
+    wall = level.segments()[i]
+    x, y = wall.start
+    if wall.surface == "spring":
+        x = (x + wall.end[0]) / 2
+    dx = origin[0] - x
+    dy = origin[1] - y
+    a, b = snap((point[0] - dx, point[1] - dy))
+    return drag, (a + dx, b + dy)
