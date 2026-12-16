@@ -220,17 +220,31 @@ def draw_map(screen, scores, hits):
             pygame.draw.circle(screen, "#4ade80", point, 9, 2)
 
 
-def draw_library(screen, font, paths, index):
-    pygame.draw.rect(screen, "#1c2a40", (132, 82, 536, 436), border_radius=8)
+def level_thumbnail(path):
+    try:
+        level, board = load_level(path)
+    except (OSError, ValueError):
+        return None
+    scene = pygame.Surface((WIDTH, HEIGHT))
+    draw_scene(scene, level, board, level.ball)
+    return pygame.transform.smoothscale(scene, (352, 264))
+
+
+def draw_library(screen, font, paths, index, thumbnail):
+    pygame.draw.rect(screen, "#1c2a40", (26, 82, 748, 436), border_radius=8)
     title = f"Saved levels    {index + 1} / {len(paths)}"
-    screen.blit(font.render(title, True, "#7dd3fc"), (156, 100))
+    screen.blit(font.render(title, True, "#7dd3fc"), (50, 100))
     start = index // 10 * 10
     for row, path in enumerate(paths[start:start + 10]):
         y = 144 + row * 35
         if start + row == index:
-            pygame.draw.rect(screen, "#334e70", (146, y - 5, 508, 30))
+            pygame.draw.rect(screen, "#334e70", (40, y - 5, 350, 30))
         label = font.render(path.stem[:40], True, "#e2e8f0")
-        screen.blit(label, (156, y), (0, 0, 486, 30))
+        screen.blit(label, (50, y), (0, 0, 330, 30))
+    if thumbnail is None:
+        screen.blit(font.render("Preview unavailable", True, "#e2e8f0"), (494, 284))
+    else:
+        screen.blit(thumbnail, (404, 144))
 
 
 def draw_editor_help(screen, font):
@@ -294,14 +308,28 @@ def main():
             if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
                 warning = None
             if library:
-                if event.type != pygame.KEYDOWN:
-                    continue
-                if event.key in (pygame.K_ESCAPE, pygame.K_F2):
-                    library = []
-                elif event.key in (pygame.K_UP, pygame.K_DOWN):
-                    step = 1 if event.key == pygame.K_DOWN else -1
+                step = 0
+                open_file = False
+                if event.type == pygame.MOUSEWHEEL:
+                    step = -event.y
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    x, y = event.pos
+                    row, offset = divmod(y - 139, 35)
+                    choice = index // 10 * 10 + row
+                    if 40 <= x < 390 and 0 <= row < 10 and offset < 30 and choice < len(library):
+                        step = choice - index
+                        open_file = event.dict.get("clicks", 1) >= 2
+                elif event.type == pygame.KEYDOWN:
+                    if event.key in (pygame.K_ESCAPE, pygame.K_F2):
+                        library = []
+                        continue
+                    if event.key in (pygame.K_UP, pygame.K_DOWN):
+                        step = 1 if event.key == pygame.K_DOWN else -1
+                    open_file = event.key == pygame.K_RETURN
+                if step:
                     index = (index + step) % len(library)
-                elif event.key == pygame.K_RETURN:
+                    thumbnail = level_thumbnail(library[index])
+                if open_file:
                     try:
                         loaded, board = load_level(library[index])
                     except (OSError, ValueError):
@@ -339,6 +367,8 @@ def main():
                     if not library:
                         warning = "No saved levels"
                     index = library.index(last_file) if last_file in library else 0
+                    if library:
+                        thumbnail = level_thumbnail(library[index])
                     continue
                 if event.key == pygame.K_g:
                     grid = not grid
@@ -573,8 +603,8 @@ def main():
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
             message = warning or "F1 help   F2 library   Drag walls   B spring   G grid   S save   L load   E play"
             if library:
-                draw_library(screen, font, library, index)
-                message = warning or "Up / Down select    Enter load    Esc cancel"
+                draw_library(screen, font, library, index, thumbnail)
+                message = warning or "Click / Wheel / Arrows select    Double-click / Enter load    Esc cancel"
             if show_help:
                 draw_editor_help(screen, font)
                 message = "F1 or Esc to close help"

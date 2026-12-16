@@ -251,4 +251,31 @@ def test_level_library(monkeypatch, tmp_path):
     draw = Mock(wraps=game.draw_scene)
     monkeypatch.setattr(game, "draw_scene", draw)
     game.main()
-    assert [c.args[1] for c in draw.call_args_list] == [Level(), Level(), saved, Level()]
+    assert [c.args[1] for c in draw.call_args_list if c.args[2] is None] == [Level(), Level(), saved, Level()]
+
+
+def test_library_mouse(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    folder = tmp_path / "custom_levels"
+    saved = game.add_spring(Level(), (200, 300))
+    game.save_level(folder / "1.json", saved, Platform(150, 160, -15), draft=True)
+    (folder / "2.json").write_text("{")
+    event = pygame.event.Event
+    frames = [
+        [event(pygame.KEYDOWN, key=pygame.K_e), event(pygame.KEYDOWN, key=pygame.K_F2)],
+        [event(pygame.MOUSEWHEEL, y=-1)], [],
+        [event(pygame.MOUSEBUTTONDOWN, button=1, pos=(70, 145))],
+        [event(pygame.MOUSEBUTTONDOWN, button=1, pos=(70, 180), clicks=2), event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    panel = Mock(wraps=game.draw_library)
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_library", panel)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    previews = [c.args[-1] for c in panel.call_args_list]
+    assert previews[0] is previews[3] is None
+    assert previews[1] is previews[2] and previews[1].get_size() == (352, 264)
+    assert draw.call_args.args[1] == saved
