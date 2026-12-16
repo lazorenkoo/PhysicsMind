@@ -15,6 +15,12 @@ from physics import (
 )
 
 
+WALL_COLORS = {
+    "normal": "#64748b", "soft": "#2dd4bf", "ice": "#bae6fd",
+    "rubber": "#e879f9", "rough": "#b78760", "spring": "#f97316",
+}
+
+
 def screen_point(point):
     x, y = point
     return round(x), HEIGHT - round(y)
@@ -60,9 +66,7 @@ def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc", gr
     else:
         for item in level.walls:
             a, b = screen_point(item.start), screen_point(item.end)
-            color = "#2dd4bf" if item.surface == "soft" else "#64748b"
-            if item.surface == "spring":
-                color = "#f97316"
+            color = WALL_COLORS[item.surface]
             pygame.draw.line(screen, color, a, b, WALL_WIDTH)
             for point in (a, b):
                 pygame.draw.circle(screen, color, point, WALL_WIDTH // 2)
@@ -253,7 +257,7 @@ def draw_editor_help(screen, font):
         "Drag empty space to draw a wall",
         "Drag an end to resize or rotate a wall",
         "Drag objects to move them",
-        "Middle click    Switch between normal and soft walls",
+        "Middle click    Normal / soft / ice / rubber / rough",
         "Right click / Delete    Remove wall or spring",
         "B    Place a spring at the cursor",
         "G    Toggle grid snapping",
@@ -422,7 +426,10 @@ def main():
                 x, y = event.pos
                 point = x, HEIGHT - y
                 action = "delete" if event.button == 3 else "surface"
-                candidate = edit_wall(level, wall_drag(level, point), point, action)
+                drag = wall_drag(level, point)
+                candidate = edit_wall(level, drag, point, action)
+                if action == "surface" and candidate != level:
+                    warning = "Surface: " + candidate.walls[drag[0]].surface
             else:
                 candidate = None
             if candidate is not None:

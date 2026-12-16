@@ -71,3 +71,27 @@ def test_spring_from_below():
     for _ in range(30):
         space.step(TIME_STEP)
         assert ball.position.y < 100
+
+
+def test_surface_speed():
+    from physics import create_world
+    speeds = {}
+    for surface in ("ice", "soft", "rough"):
+        wall = Wall((40, 100), (700, 100), surface)
+        level = Level(ball=(100, 121), walls=(wall,))
+        space, ball = create_world(level)
+        ball.velocity = (200, 0)
+        for _ in range(120):
+            space.step(TIME_STEP)
+        speeds[surface] = ball.velocity.x
+    assert speeds["ice"] > 180
+    assert speeds["rough"] < 30 < speeds["soft"] < speeds["ice"]
+
+
+def test_rubber_bounce():
+    peaks = {}
+    for surface in ("normal", "rubber"):
+        wall = Wall((40, 100), (300, 100), surface)
+        path = simulate(Level(ball=(150, 320), walls=(wall,)), record=True).trajectory
+        peaks[surface] = max(y for x, y in path[85:180])
+    assert peaks["rubber"] > peaks["normal"] + 50

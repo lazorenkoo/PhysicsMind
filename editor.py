@@ -4,7 +4,7 @@ from math import dist, isfinite
 
 from physics import (
     BALL_RADIUS, HEIGHT, PLATFORM_LENGTH, PLATFORM_RADIUS, WALL_WIDTH, WIDTH,
-    Level, Platform, Wall, can_place,
+    MATERIALS, Level, Platform, Wall, can_place,
 )
 
 
@@ -93,7 +93,9 @@ def edit_wall(level, drag, point, action=None):
         elif walls[i].surface == "spring":
             return level
         else:
-            surface = "soft" if walls[i].surface == "normal" else "normal"
+            choices = list(MATERIALS)
+            index = choices.index(walls[i].surface)
+            surface = choices[(index + 1) % len(choices)]
             walls[i] = replace(walls[i], surface=surface)
         return replace(level, walls=tuple(walls))
 
@@ -164,7 +166,7 @@ def load_level(path):
                 a = read_point(item["start"])
                 b = read_point(item["end"])
                 surface = item["surface"]
-                if surface not in ("normal", "soft", "spring") or dist(a, b) < 16:
+                if surface not in (*MATERIALS, "spring") or dist(a, b) < 16:
                     raise ValueError("Invalid segment")
                 if surface == "spring" and b != (a[0] + 60, a[1]):
                     raise ValueError("Invalid spring")

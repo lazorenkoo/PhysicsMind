@@ -59,3 +59,15 @@ def test_load_draft_and_old_solution(tmp_path):
     del data["level"]["walls"]
     old.write_text(json.dumps(data))
     assert load_level(old) == (Level(), platform)
+
+
+def test_material_cycle(tmp_path):
+    level = Level()
+    point = (360, 60)
+    board = Platform(150, 100, -10)
+    for name in ("soft", "ice", "rubber", "rough", "normal"):
+        level = edit_wall(level, wall_drag(level, point), point, "surface")
+        assert level.walls[0].surface == name
+        path = tmp_path / (name + ".json")
+        save_level(path, level, board, draft=True)
+        assert load_level(path) == (level, board)

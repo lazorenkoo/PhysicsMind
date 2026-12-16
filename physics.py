@@ -13,6 +13,15 @@ PLATFORM_RADIUS = 5
 TIME_STEP = 1 / 120
 SPRING_HEIGHT = 180
 
+# Elasticity and friction
+MATERIALS = {
+    "normal": (0.7, 0.8),
+    "soft": (0, 0.8),
+    "ice": (0.1, 0.01),
+    "rubber": (1, 0.9),
+    "rough": (0, 1.2),
+}
+
 
 @dataclass(frozen=True)
 class Wall:
@@ -73,6 +82,13 @@ def launch_ball(arbiter, space, data):
     body.velocity = body.velocity.x, speed
 
 
+def slow_roll(arbiter, space, data):
+    body = arbiter.shapes[1].body
+    tangent = arbiter.normal.perpendicular()
+    body.velocity -= tangent * body.velocity.dot(tangent) * 0.025
+    body.angular_velocity *= 0.975
+
+
 def add_obstacles(space, level):
     floor = pymunk.Segment(space.static_body, (0, 0), (WIDTH, 0), 0)
     floor.elasticity = 0.4
@@ -81,14 +97,17 @@ def add_obstacles(space, level):
     if level.walls is not None:
         space.add(floor)
         space.on_collision(1, 2, post_solve=launch_ball)
+        space.on_collision(3, 2, post_solve=slow_roll)
         for item in level.walls:
             wall = pymunk.Segment(space.static_body, item.start, item.end, WALL_WIDTH / 2)
-            wall.elasticity = 0 if item.surface == "soft" else 0.7
-            wall.friction = 0.8
             if item.surface == "spring":
                 wall.collision_type = 1
                 wall.elasticity = 0
                 wall.friction = 0
+            else:
+                wall.elasticity, wall.friction = MATERIALS[item.surface]
+                if item.surface == "rough":
+                    wall.collision_type = 3
             space.add(wall)
         return
 
