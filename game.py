@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import add_spring, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
+from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -228,6 +228,7 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
+    history = []
     editing = False
     edited = False
     warning = None
@@ -253,29 +254,47 @@ def main():
                 scores = result = model_move = None
                 continue
 
-            if editing and event.type == pygame.KEYDOWN and event.key == pygame.K_b:
+            if editing and event.type == pygame.KEYDOWN:
+                ctrl = getattr(event, "mod", 0) & pygame.KMOD_CTRL
                 x, y = pygame.mouse.get_pos()
-                candidate = add_spring(level, (x, HEIGHT - y))
-                board = fit_platform(candidate, platform)
-                if board and candidate != level:
-                    level, platform = candidate, board
-                    edited = True
+                point = x, HEIGHT - y
+                if ctrl and event.key == pygame.K_z:
+                    if history:
+                        level, platform, edited = history.pop()
+                    else:
+                        warning = "Nothing to undo"
+                    selected = None
+                    continue
+                if ctrl and event.key == pygame.K_d:
+                    candidate = duplicate_wall(level, point)
+                elif event.key == pygame.K_DELETE:
+                    candidate = edit_wall(level, wall_drag(level, point), point, "delete")
+                elif event.key == pygame.K_b:
+                    candidate = add_spring(level, point)
                 else:
-                    warning = "No room for spring"
-                selected = None
-                continue
-            if editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
+                    continue
+            elif editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
                 x, y = event.pos
                 point = x, HEIGHT - y
                 action = "delete" if event.button == 3 else "surface"
-                level = edit_wall(level, wall_drag(level, point), point, action)
+                candidate = edit_wall(level, wall_drag(level, point), point, action)
+            else:
+                candidate = None
+            if candidate is not None:
+                board = fit_platform(candidate, platform)
+                if board and candidate != level:
+                    history.append((level, platform, edited))
+                    level, platform = candidate, board
+                    edited = True
+                else:
+                    warning = "Check cursor position and space"
                 selected = None
-                edited = True
                 continue
             if result is None and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 x, y = event.pos
                 obj = pick_object(level, (x, HEIGHT - y))
                 if editing or obj == "ball":
+                    drag_saved = False
                     selected = obj
                     if editing and obj not in ("ball", "target"):
                         original = level
@@ -292,6 +311,9 @@ def main():
                     candidate = move_object(level, selected, (x, HEIGHT - y))
                 board = fit_platform(candidate, platform)
                 if board and level != candidate:
+                    if not drag_saved:
+                        history.append((level, platform, edited))
+                        drag_saved = True
                     level = candidate
                     warning = None
                     platform = board
@@ -324,6 +346,7 @@ def main():
                     scores = None
                     edited = False
                     selected = None
+                    history.clear()
                     number += 1
                     level = generate_level(number)
                     platform = Platform(level.ball[0], 160, -15)

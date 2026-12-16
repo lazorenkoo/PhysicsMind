@@ -109,3 +109,32 @@ def test_full_match(monkeypatch, tmp_path):
         assert path.name == f"round-{number:02}.json"
     assert json.loads(files[0].read_text())["match"]["player_score"] == 0
     assert json.loads(files[1].read_text())["match"]["player_score"] == 1
+
+
+def test_editor_shortcuts(monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (250, 300))
+    event = pygame.event.Event
+    def key(code):
+        return event(pygame.KEYDOWN, key=code, mod=pygame.KMOD_CTRL)
+
+    frames = [
+        [key(pygame.K_e), key(pygame.K_b)],
+        [key(pygame.K_d)],
+        [key(pygame.K_DELETE)],
+        [key(pygame.K_z)],
+        [event(pygame.MOUSEBUTTONDOWN, button=1, pos=(250, 300)),
+         event(pygame.MOUSEMOTION, pos=(310, 340)),
+         event(pygame.MOUSEMOTION, pos=(350, 370))],
+        [key(pygame.K_z), event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    walls = [call.args[1].walls for call in draw.call_args_list]
+    assert [len(row) for row in walls] == [2, 3, 2, 3, 3, 3]
+    assert walls[1][-1].surface == "spring"
+    assert walls[4] != walls[3]
+    assert walls[5] == walls[3] == walls[1]

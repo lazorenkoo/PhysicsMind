@@ -124,3 +124,15 @@ def add_spring(level, point):
     if spring.collider().point_query(level.ball).distance < BALL_RADIUS:
         return level
     return replace(level, walls=level.segments() + (spring,))
+
+
+def duplicate_wall(level, point):
+    i, part, origin = wall_drag(level, point)
+    if part == "new":
+        return level
+    walls = level.segments()
+    for dx, dy in ((24, 24), (-24, -24), (24, -24), (-24, 24)):
+        moved = edit_wall(level, (i, "move", origin), (point[0]+dx, point[1]+dy))
+        if moved != level and moved.walls[i] not in walls:
+            return replace(level, walls=walls + (moved.walls[i],))
+    return level
