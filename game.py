@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import fit_platform, move_object, pick_object, save_level
+from editor import edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level
 from levels import generate_level, match_levels
 from match import Match, play_round
 from replay import save_round
@@ -47,9 +47,17 @@ def draw_trail(screen, path, color):
 
 def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc"):
     screen.fill("#101827")
-    wall = pygame.Rect(0, 0, WALL_WIDTH, level.wall_height)
-    wall.midbottom = (level.wall_x, HEIGHT)
-    pygame.draw.rect(screen, "#64748b", wall)
+    if level.walls is None:
+        wall = pygame.Rect(0, 0, WALL_WIDTH, level.wall_height)
+        wall.midbottom = (level.wall_x, HEIGHT)
+        pygame.draw.rect(screen, "#64748b", wall)
+    else:
+        for item in level.walls:
+            a, b = screen_point(item.start), screen_point(item.end)
+            color = "#2dd4bf" if item.surface == "soft" else "#64748b"
+            pygame.draw.line(screen, color, a, b, WALL_WIDTH)
+            for point in (a, b):
+                pygame.draw.circle(screen, color, point, WALL_WIDTH // 2)
     pygame.draw.line(screen, "#94a3b8", (0, HEIGHT), (WIDTH, HEIGHT), 3)
 
     target = screen_point(level.target)
@@ -238,18 +246,32 @@ def main():
                 scores = result = model_move = None
                 continue
 
+            if editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
+                x, y = event.pos
+                point = x, HEIGHT - y
+                action = "delete" if event.button == 3 else "surface"
+                level = edit_wall(level, wall_drag(level, point), point, action)
+                selected = None
+                edited = True
+                continue
             if result is None and event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 x, y = event.pos
                 obj = pick_object(level, (x, HEIGHT - y))
                 if editing or obj == "ball":
                     selected = obj
+                    if editing and obj not in ("ball", "target"):
+                        original = level
+                        selected = wall_drag(level, (x, HEIGHT - y))
                     dragging = False
                     continue
             if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
                 selected = None
             if selected and event.type == pygame.MOUSEMOTION:
                 x, y = event.pos
-                candidate = move_object(level, selected, (x, HEIGHT - y))
+                if isinstance(selected, tuple):
+                    candidate = edit_wall(original, selected, (x, HEIGHT - y))
+                else:
+                    candidate = move_object(level, selected, (x, HEIGHT - y))
                 board = fit_platform(candidate, platform)
                 if board and level != candidate:
                     level = candidate
@@ -265,6 +287,9 @@ def main():
                 continue
 
             if event.type == pygame.KEYDOWN:
+                if level.walls is not None and event.key in (pygame.K_m, pygame.K_h, pygame.K_p):
+                    warning = "Custom walls: manual play only. Space to shoot."
+                    continue
                 if event.key == pygame.K_p:
                     preview = not preview
                 if event.key == pygame.K_s and result and result.hit and model_move is None:
@@ -370,7 +395,7 @@ def main():
         if scores is not None and result is None:
             draw_map(screen, scores, hits)
             message = f"Drag    Wheel ({platform.angle}°)    C check    Space shoot    H close"
-        if preview and move is not None:
+        if preview and move is not None and level.walls is None:
             draw_prediction(screen, predict_path(level, move))
             draw_trail(screen, path, "#7dd3fc")
             pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
@@ -380,7 +405,10 @@ def main():
             message = warning
         message = f"Level {number}    {message}    N next    E edit"
         if editing:
-            message = "Editor    Drag ball, ring or wall top    E to play"
+            for item in level.segments():
+                for point in (item.start, item.end):
+                    pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
+            message = "Drag draw/move    Ends resize    Middle soft    Right delete    E play"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
