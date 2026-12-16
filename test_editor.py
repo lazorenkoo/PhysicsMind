@@ -65,7 +65,7 @@ def test_material_cycle(tmp_path):
     level = Level()
     point = (360, 60)
     board = Platform(150, 100, -10)
-    for name in ("soft", "ice", "rubber", "rough", "normal"):
+    for name in ("soft", "ice", "rubber", "rough", "belt", "reverse belt", "normal"):
         level = edit_wall(level, wall_drag(level, point), point, "surface")
         assert level.walls[0].surface == name
         path = tmp_path / (name + ".json")

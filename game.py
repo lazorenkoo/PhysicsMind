@@ -17,6 +17,7 @@ from physics import (
 
 WALL_COLORS = {
     "normal": "#64748b", "soft": "#2dd4bf", "ice": "#bae6fd",
+    "belt": "#487bb5", "reverse belt": "#487bb5",
     "rubber": "#e879f9", "rough": "#b78760", "spring": "#f97316",
 }
 
@@ -52,6 +53,19 @@ def draw_trail(screen, path, color):
         pygame.draw.circle(screen, color, screen_point(point), 2)
 
 
+def draw_belt(screen, a, b):
+    start = pygame.Vector2(a)
+    direction = pygame.Vector2(b) - start
+    count = max(1, int(direction.length() / 28))
+    step = direction / count
+    tip = direction.normalize() * 4
+    side = tip.rotate(90)
+    for i in range(count):
+        center = start + step * (i + 0.5)
+        points = [center - tip + side, center + tip, center - tip - side]
+        pygame.draw.lines(screen, "white", False, points, 2)
+
+
 def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc", grid=False):
     screen.fill("#101827")
     if grid:
@@ -70,6 +84,10 @@ def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc", gr
             pygame.draw.line(screen, color, a, b, WALL_WIDTH)
             for point in (a, b):
                 pygame.draw.circle(screen, color, point, WALL_WIDTH // 2)
+            if item.surface == "belt":
+                draw_belt(screen, a, b)
+            elif item.surface == "reverse belt":
+                draw_belt(screen, b, a)
             if item.surface == "spring":
                 x, y = a
                 for offset in (10, 30, 50):
@@ -257,7 +275,7 @@ def draw_editor_help(screen, font):
         "Drag empty space to draw a wall",
         "Drag an end to resize or rotate a wall",
         "Drag objects to move them",
-        "Middle click    Normal / soft / ice / rubber / rough",
+        "Middle click    Cycle materials and conveyor directions",
         "Right click / Delete    Remove wall or spring",
         "B    Place a spring at the cursor",
         "G    Toggle grid snapping",

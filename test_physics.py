@@ -95,3 +95,17 @@ def test_rubber_bounce():
         path = simulate(Level(ball=(150, 320), walls=(wall,)), record=True).trajectory
         peaks[surface] = max(y for x, y in path[85:180])
     assert peaks["rubber"] > peaks["normal"] + 50
+
+
+@pytest.mark.parametrize("surface, direction", [("belt", 1), ("reverse belt", -1)])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_conveyor(surface, direction, reverse):
+    a, b = (100, 150), (700, 150)
+    if reverse:
+        a, b = b, a
+        direction *= -1
+    level = Level(ball=(400, 200), walls=(Wall(a, b, surface),))
+    path = simulate(level, record=True).trajectory
+    x, y = path[180]
+    assert (x - 400) * direction > 50
+    assert y == pytest.approx(170, abs=1)

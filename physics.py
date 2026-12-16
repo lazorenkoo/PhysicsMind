@@ -20,6 +20,8 @@ MATERIALS = {
     "ice": (0.1, 0.01),
     "rubber": (1, 0.9),
     "rough": (0, 1.2),
+    "belt": (0, 1),
+    "reverse belt": (0, 1),
 }
 
 
@@ -106,6 +108,9 @@ def add_obstacles(space, level):
                 wall.friction = 0
             else:
                 wall.elasticity, wall.friction = MATERIALS[item.surface]
+                if item.surface in ("belt", "reverse belt"):
+                    speed = 240 if item.surface == "belt" else -240
+                    wall.surface_velocity = (wall.b - wall.a).normalized() * speed
                 if item.surface == "rough":
                     wall.collision_type = 3
             space.add(wall)
