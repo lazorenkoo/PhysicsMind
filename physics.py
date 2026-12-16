@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from math import cos, radians, sin
+from math import cos, radians, sin, sqrt
 
 import pymunk
 
@@ -11,6 +11,7 @@ WALL_WIDTH = 16
 PLATFORM_LENGTH = 140
 PLATFORM_RADIUS = 5
 TIME_STEP = 1 / 120
+SPRING_HEIGHT = 180
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,18 @@ def add_platform(space, platform):
     space.add(board)
 
 
+def launch_ball(arbiter, space, data):
+    if not arbiter.is_first_contact or arbiter.normal.y < 0.7:
+        return
+    spring, ball = arbiter.shapes
+    body = ball.body
+    top = spring.a.y + spring.radius + BALL_RADIUS
+    body.position = body.position.x, top
+    gravity = -space.gravity.y
+    speed = sqrt(2 * gravity * SPRING_HEIGHT) - gravity * TIME_STEP / 2
+    body.velocity = body.velocity.x, speed
+
+
 def add_obstacles(space, level):
     floor = pymunk.Segment(space.static_body, (0, 0), (WIDTH, 0), 0)
     floor.elasticity = 0.4
@@ -67,10 +80,15 @@ def add_obstacles(space, level):
 
     if level.walls is not None:
         space.add(floor)
+        space.on_collision(1, 2, post_solve=launch_ball)
         for item in level.walls:
             wall = pymunk.Segment(space.static_body, item.start, item.end, WALL_WIDTH / 2)
             wall.elasticity = 0 if item.surface == "soft" else 0.7
             wall.friction = 0.8
+            if item.surface == "spring":
+                wall.collision_type = 1
+                wall.elasticity = 0
+                wall.friction = 0
             space.add(wall)
         return
 
@@ -99,6 +117,7 @@ def create_world(level, platform=None):
     ball.position = level.ball
     shape = pymunk.Circle(ball, BALL_RADIUS)
     if level.walls is not None:
+        shape.collision_type = 2
         shape.friction = 0.7
     shape.mass = 1
     shape.elasticity = 0.9
