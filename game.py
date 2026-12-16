@@ -220,6 +220,28 @@ def draw_map(screen, scores, hits):
             pygame.draw.circle(screen, "#4ade80", point, 9, 2)
 
 
+def draw_editor_help(screen, font):
+    lines = [
+        "Editor controls",
+        "Drag empty space to draw a wall",
+        "Drag an end to resize or rotate a wall",
+        "Drag objects to move them",
+        "Middle click    Switch between normal and soft walls",
+        "Right click / Delete    Remove wall or spring",
+        "B    Place a spring at the cursor",
+        "G    Toggle grid snapping",
+        "Ctrl+D    Copy wall or spring under cursor",
+        "Ctrl+Z    Undo last change",
+        "S    Save draft      L    Cycle through saved levels",
+        "E    Leave editor      Space    Shoot in play mode",
+        "F1 / Esc    Close help",
+    ]
+    pygame.draw.rect(screen, "#1c2a40", (132, 82, 536, 436), border_radius=8)
+    for i, line in enumerate(lines):
+        color = "#7dd3fc" if i == 0 else "#e2e8f0"
+        screen.blit(font.render(line, True, color), (156, 100 + i * 32))
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -238,6 +260,7 @@ def main():
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
     editing = False
+    show_help = False
     grid = False
     edited = False
     warning = None
@@ -256,6 +279,14 @@ def main():
 
             if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
                 warning = None
+            if editing and event.type == pygame.KEYDOWN and event.key == pygame.K_F1:
+                show_help = not show_help
+                selected = None
+                continue
+            if show_help:
+                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    show_help = False
+                continue
             if event.type == pygame.KEYDOWN and event.key == pygame.K_e:
                 editing = not editing
                 selected = None
@@ -498,7 +529,10 @@ def main():
             for item in level.segments():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
-            message = warning or "Drag walls   B spring   G grid   Middle soft   Right delete   S save   L load   E play"
+            message = warning or "F1 help   Drag walls   B spring   G grid   S save   L load   E play"
+            if show_help:
+                draw_editor_help(screen, font)
+                message = "F1 or Esc to close help"
         label = font.render(message, True, "#e2e8f0")
         screen.blit(label, (16, HEIGHT + 15))
         pygame.display.flip()
