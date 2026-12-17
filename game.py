@@ -293,14 +293,22 @@ def draw_editor_help(screen, font):
 
 
 def draw_status(screen, font, message):
+    limit = WIDTH - 32
     lines = [message]
-    if font.size(message)[0] > WIDTH - 32:
-        middle = len(message) // 2
-        split = message.rfind("  ", 0, middle + 2)
-        if split < 0:
-            split = message.find(" ", middle)
-        if split > 0:
-            lines = [message[:split].strip(), message[split:].strip()]
+    if font.size(message)[0] > limit:
+        split = 1
+        while split < len(message) and font.size(message[:split + 1])[0] <= limit:
+            split += 1
+        space = message.rfind(" ", 0, split + 1)
+        if space > 0 and font.size(message[space:].strip())[0] <= limit:
+            split = space
+        rest = message[split:].strip()
+        if font.size(rest)[0] > limit:
+            rest = rest[:split * 2]
+            while font.size(rest + "...")[0] > limit:
+                rest = rest[:-1]
+            rest += "..."
+        lines = [message[:split].strip(), rest]
     y = HEIGHT + (48 - len(lines) * 22) // 2
     for line in lines:
         label = font.render(line, True, "#e2e8f0")
@@ -615,7 +623,7 @@ def main():
                         from pickle import UnpicklingError
                         try:
                             policy = load_policy(policy_path)
-                        except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError):
+                        except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError, IndexError, KeyError):
                             warning = f"Cannot load {policy_path.name}. Try manual play."
                             continue
                     model_move = propose_move(policy, level)

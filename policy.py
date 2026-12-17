@@ -1,4 +1,4 @@
-from math import cos, radians, sin, tanh
+from math import isfinite, cos, radians, sin, tanh
 
 import numpy as np
 import torch
@@ -39,6 +39,8 @@ def observations(levels):
 
 
 def decode_move(level, action):
+    if not all(map(isfinite, action)):
+        return None
     offset, height, tilt = map(tanh, action)
     if level.target[0] < level.ball[0]:
         offset = -offset
@@ -66,4 +68,6 @@ def propose_move(policy, level):
 def load_policy(path):
     policy = create_policy()
     policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    if not all(torch.isfinite(p).all() for p in policy.parameters()):
+        raise ValueError("Invalid policy weights")
     return policy.eval()

@@ -393,3 +393,41 @@ def test_policy_selection(monkeypatch, tmp_path, mixed):
     paths = [call.args[0] for call in propose.call_args_list]
     assert paths == [base, other if mixed else base, base]
     assert load.call_count == (3 if mixed else 1)
+
+
+@pytest.mark.parametrize("message", ["CNN Mixed   " + "W"*80, "W"*240, "Space shoot " * 11])
+def test_status_fits(message):
+    pygame.font.init()
+    font = pygame.font.Font(None, 24)
+    screen = Mock()
+    game.draw_status(screen, font, message)
+    assert screen.blit.call_count == 2
+    for call in screen.blit.call_args_list:
+        label, (x, y) = call.args
+        assert x + label.get_width() <= game.WIDTH - 16
+        assert game.HEIGHT <= y <= game.HEIGHT + 48 - label.get_height()
+
+
+@pytest.mark.parametrize("broken", [True, False])
+def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
+    import policy
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    path = tmp_path / "shot_policy.pt"
+    if broken:
+        path.write_bytes(b"invalid")
+    else:
+        state = policy.create_policy().state_dict()
+        state["0.weight"].fill_(float("nan"))
+        torch.save(state, path)
+    event = pygame.event.Event
+    frames = [[event(pygame.KEYDOWN, key=pygame.K_a)],
+              [event(pygame.KEYDOWN, key=pygame.K_SPACE), event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    assert not draw.call_args_list[0].args[4]
+    assert draw.call_args.args[4]
+    assert policy.decode_move(Level(), [0, float("nan"), 0]) is None
