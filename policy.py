@@ -50,3 +50,9 @@ def decode_move(level, action):
 def propose_move(policy, level):
     action = policy(observations([level]))[0]
     return decode_move(level, action.tolist())
+
+
+def load_policy(path):
+    policy = create_policy()
+    policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    return policy.eval()

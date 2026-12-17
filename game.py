@@ -305,6 +305,10 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
+    policy_path = weights.with_name("shot_policy.pt")
+    has_policy = policy_path.is_file()
+    policy = None
+    shot_name = "Model"
     history = []
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
@@ -550,9 +554,28 @@ def main():
                 continue
 
             if event.type == pygame.KEYDOWN:
-                if level.walls is not None and event.key in (pygame.K_m, pygame.K_h, pygame.K_p):
-                    warning = "Custom walls: manual play only. Space to shoot."
+                custom = level.walls is not None
+                if custom and event.key in (pygame.K_h, pygame.K_p):
+                    warning = "Map and path require a standard level. Press A for CNN."
                     continue
+                direct = event.key == pygame.K_a or (custom and event.key == pygame.K_m)
+                if direct and result is None:
+                    if not policy_path.is_file():
+                        warning = "Missing shot_policy.pt. Run train_policy.py first."
+                        continue
+                    from policy import load_policy, propose_move
+                    if policy is None:
+                        from pickle import UnpicklingError
+                        try:
+                            policy = load_policy(policy_path)
+                        except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError):
+                            warning = "Cannot load shot_policy.pt. Try manual play."
+                            continue
+                    model_move = propose_move(policy, level)
+                    shot_name = "CNN"
+                    if model_move is None:
+                        warning = "CNN placement blocked. Try manual play."
+                        continue
                 if event.key == pygame.K_p:
                     preview = not preview
                 if event.key == pygame.K_s and result and result.hit and model_move is None:
@@ -580,7 +603,7 @@ def main():
                 if event.key == pygame.K_r:
                     result = None
                     model_move = None
-                if event.key in (pygame.K_m, pygame.K_v, pygame.K_h) and result is None and has_weights:
+                if not direct and event.key in (pygame.K_m, pygame.K_v, pygame.K_h) and result is None and has_weights:
                     from model import choose_move, choose_edited_move, load_model
 
                     if model is None:
@@ -600,6 +623,7 @@ def main():
                         running = run_match(model, font, clock)
                         screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
                         break
+                    shot_name = "Model"
                     if edited:
                         if level.wall_height + BALL_RADIUS > level.ball[1]:
                             warning = "Wall too high. Raise the ball or lower the wall."
@@ -616,9 +640,9 @@ def main():
                     selected = None
                     save_status = None
                     result = simulate(level, model_move or platform, record=True)
-                    if edited and model_move is not None and not result.hit:
+                    if (edited or direct) and model_move is not None and not result.hit:
                         result = model_move = None
-                        warning = "Predicted shot missed. Try moving the ball."
+                        warning = f"{shot_name} missed. Try manual play."
                         continue
                     start = pygame.time.get_ticks()
 
@@ -638,7 +662,9 @@ def main():
         path = ()
         ball = level.ball
         message = f"Drag    Wheel ({platform.angle}°)    Space shoot"
-        if has_weights:
+        if has_policy:
+            message += "    A CNN"
+        if has_weights and level.walls is None:
             message += "    M model    V match    H map"
         if result is not None:
             elapsed = (pygame.time.get_ticks() - start) / 1000
@@ -654,7 +680,7 @@ def main():
                     message += "    " + (save_status or "S to save level")
 
         if model_move is not None:
-            message = f"Model ({model_move.angle} deg)    {message}"
+            message = f"{shot_name} ({model_move.angle:.1f} deg)    {message}"
         move = None if editing else model_move or platform
         draw_scene(screen, level, move, ball, path, grid=editing and grid)
         if scores is not None and result is None:
@@ -664,7 +690,7 @@ def main():
             draw_prediction(screen, predict_path(level, move))
             draw_trail(screen, path, "#7dd3fc")
             pygame.draw.circle(screen, "#fb5267", screen_point(ball), BALL_RADIUS)
-        if result is None:
+        if result is None and level.walls is None:
             message += "    P hide" if preview else "    P path"
         if warning:
             message = warning

@@ -308,3 +308,29 @@ def test_named_empty_level(monkeypatch, tmp_path):
     assert game.load_level(paths[0])[0].walls == ()
     assert draw.call_args_list[3].args[1] == Level()
     assert draw.call_args.args[1].walls == ()
+
+
+@pytest.mark.parametrize("move", [None, Platform(150, 100, 0), Platform(150, 160, -11)])
+def test_custom_policy(monkeypatch, tmp_path, move):
+    import policy
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    torch.save(policy.create_policy().state_dict(), tmp_path / "shot_policy.pt")
+    propose = Mock(return_value=move)
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    frames = [
+        [event(pygame.KEYDOWN, key=pygame.K_e),
+         event(pygame.KEYDOWN, key=pygame.K_n, mod=pygame.KMOD_CTRL),
+         event(pygame.KEYDOWN, key=pygame.K_e)],
+        [event(pygame.KEYDOWN, key=pygame.K_m)],
+        [event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    propose.assert_called_once()
+    assert propose.call_args.args[1].walls == ()
+    assert bool(draw.call_args.args[4]) == (move is not None and move.angle == -11)
