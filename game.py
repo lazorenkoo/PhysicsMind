@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pygame
 
-from editor import GRID_STEP, grid_drag, snap
+from editor import adjust_wall, GRID_STEP, grid_drag, snap
 from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level, load_level
 from levels import generate_level, match_levels
 from match import Match, play_round
@@ -81,9 +81,9 @@ def draw_scene(screen, level, platform, ball, path=(), trail_color="#7dd3fc", gr
         for item in level.walls:
             a, b = screen_point(item.start), screen_point(item.end)
             color = WALL_COLORS[item.surface]
-            pygame.draw.line(screen, color, a, b, WALL_WIDTH)
+            pygame.draw.line(screen, color, a, b, item.width)
             for point in (a, b):
-                pygame.draw.circle(screen, color, point, WALL_WIDTH // 2)
+                pygame.draw.circle(screen, color, point, item.width // 2)
             if item.surface == "belt":
                 draw_belt(screen, a, b)
             elif item.surface == "reverse belt":
@@ -274,7 +274,7 @@ def draw_editor_help(screen, font):
         "Editor controls",
         "Drag empty space to draw a wall",
         "Drag an end to resize or rotate a wall",
-        "Drag objects to move them",
+        "Wheel    Change wall width or spring height",
         "Middle click    Cycle materials and conveyor directions",
         "Right click / Delete    Remove wall or spring",
         "B    Place a spring at the cursor",
@@ -440,6 +440,17 @@ def main():
                     candidate = add_spring(level, snap(point) if grid else point)
                 else:
                     continue
+            elif editing and event.type == pygame.MOUSEWHEEL:
+                x, y = pygame.mouse.get_pos()
+                point = x, HEIGHT - y
+                candidate = adjust_wall(level, point, event.y)
+                if candidate != level:
+                    i, _, _ = wall_drag(level, point)
+                    item = candidate.walls[i]
+                    if item.surface == "spring":
+                        warning = f"Spring height: {item.spring_height} px"
+                    else:
+                        warning = f"Wall width: {item.width} px"
             elif editing and event.type == pygame.MOUSEBUTTONDOWN and event.button in (2, 3):
                 x, y = event.pos
                 point = x, HEIGHT - y

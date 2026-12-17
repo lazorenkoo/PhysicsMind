@@ -54,12 +54,13 @@ def test_custom_walls():
 
 
 @pytest.mark.parametrize("height", [160, 350, 560])
-def test_spring_height(height):
-    spring = Wall((120, 100), (180, 100), "spring")
+@pytest.mark.parametrize("boost", [60, 180, 320])
+def test_spring_height(height, boost):
+    spring = Wall((120, 100), (180, 100), "spring", spring_height=boost)
     level = Level(ball=(150, height), walls=(spring,))
     path = simulate(level, record=True).trajectory
     landing = next(i for i, (_, y) in enumerate(path) if y <= 120.01)
-    assert max(y for _, y in path[landing:]) == pytest.approx(300, abs=1)
+    assert max(y for _, y in path[landing:]) == pytest.approx(120 + boost, abs=1)
 
 
 def test_spring_from_below():

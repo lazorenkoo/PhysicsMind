@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from editor import load_level, add_spring, edit_wall, wall_drag, move_object, pick_object, save_level
+from editor import adjust_wall, duplicate_wall, load_level, add_spring, edit_wall, wall_drag, move_object, pick_object, save_level
 from physics import Level, Platform, simulate
 
 
@@ -71,3 +71,23 @@ def test_material_cycle(tmp_path):
         path = tmp_path / (name + ".json")
         save_level(path, level, board, draft=True)
         assert load_level(path) == (level, board)
+
+
+def test_adjust_objects(tmp_path):
+    level = add_spring(Level(), (200, 300))
+    level = adjust_wall(level, (360, 60), 10)
+    assert level.walls[0].width == 36
+    assert wall_drag(level, (376, 60))[0] == 0
+    level = adjust_wall(level, (200, 300), 3)
+    level = duplicate_wall(level, (200, 300))
+    assert level.walls[-1].spring_height == 240
+    path = tmp_path / "objects.json"
+    save_level(path, level, Platform(150, 100, -10), draft=True)
+    assert load_level(path)[0] == level
+    data = json.loads(path.read_text())
+    for wall in data["level"]["walls"]:
+        del wall["width"], wall["spring_height"]
+    path.write_text(json.dumps(data))
+    old, _ = load_level(path)
+    assert old.walls[0].width == 16
+    assert old.walls[-1].spring_height == 180

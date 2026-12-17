@@ -48,7 +48,7 @@ def load_replay(filename):
         scene["target"] = tuple(scene["target"])
         if scene.get("walls") is not None:
             scene["walls"] = tuple(
-                Wall(tuple(w["start"]), tuple(w["end"]), w["surface"]) for w in scene["walls"]
+                Wall(**dict(w, start=tuple(w["start"]), end=tuple(w["end"]))) for w in scene["walls"]
             )
         level = Level(**scene)
         shots = data["round"]

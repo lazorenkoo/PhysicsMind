@@ -30,9 +30,17 @@ class Wall:
     start: tuple
     end: tuple
     surface: str = "normal"
+    width: int = WALL_WIDTH
+    spring_height: int = SPRING_HEIGHT
+
+    def __post_init__(self):
+        if type(self.width) is not int or not 4 <= self.width <= 64:
+            raise ValueError("Invalid wall width")
+        if type(self.spring_height) is not int or not 20 <= self.spring_height <= HEIGHT:
+            raise ValueError("Invalid spring height")
 
     def collider(self):
-        shape = pymunk.Segment(None, self.start, self.end, WALL_WIDTH / 2)
+        shape = pymunk.Segment(None, self.start, self.end, self.width / 2)
         shape.update(pymunk.Transform.identity())
         return shape
 
@@ -80,7 +88,7 @@ def launch_ball(arbiter, space, data):
     top = spring.a.y + spring.radius + BALL_RADIUS
     body.position = body.position.x, top
     gravity = -space.gravity.y
-    speed = sqrt(2 * gravity * SPRING_HEIGHT) - gravity * TIME_STEP / 2
+    speed = sqrt(2 * gravity * spring.spring_height) - gravity * TIME_STEP / 2
     body.velocity = body.velocity.x, speed
 
 
@@ -101,8 +109,9 @@ def add_obstacles(space, level):
         space.on_collision(1, 2, post_solve=launch_ball)
         space.on_collision(3, 2, post_solve=slow_roll)
         for item in level.walls:
-            wall = pymunk.Segment(space.static_body, item.start, item.end, WALL_WIDTH / 2)
+            wall = pymunk.Segment(space.static_body, item.start, item.end, item.width / 2)
             if item.surface == "spring":
+                wall.spring_height = item.spring_height
                 wall.collision_type = 1
                 wall.elasticity = 0
                 wall.friction = 0

@@ -104,7 +104,7 @@ def edit_wall(level, drag, point, action=None):
     elif part == "move":
         dx, dy = point[0] - origin[0], point[1] - origin[1]
         a, b = walls[i].start, walls[i].end
-        wall = Wall((a[0]+dx, a[1]+dy), (b[0]+dx, b[1]+dy), walls[i].surface)
+        wall = replace(walls[i], start=(a[0]+dx, a[1]+dy), end=(b[0]+dx, b[1]+dy))
     else:
         wall = replace(walls[i], **{part: point})
 
@@ -170,7 +170,7 @@ def load_level(path):
                     raise ValueError("Invalid segment")
                 if surface == "spring" and b != (a[0] + 60, a[1]):
                     raise ValueError("Invalid spring")
-                wall = Wall(a, b, surface)
+                wall = Wall(**dict(item, start=a, end=b))
                 if wall.collider().point_query(ball).distance < BALL_RADIUS:
                     raise ValueError("Blocked ball")
                 walls.append(wall)
@@ -206,3 +206,20 @@ def grid_drag(level, drag, point):
     dy = origin[1] - y
     a, b = snap((point[0] - dx, point[1] - dy))
     return drag, (a + dx, b + dy)
+
+
+def adjust_wall(level, point, steps):
+    i, part, _ = wall_drag(level, point)
+    if part == "new":
+        return level
+    walls = list(level.segments())
+    wall = walls[i]
+    if wall.surface == "spring":
+        height = max(20, min(HEIGHT, wall.spring_height + steps * 20))
+        walls[i] = replace(wall, spring_height=height)
+    else:
+        width = max(4, min(64, wall.width + steps * 2))
+        walls[i] = replace(wall, width=width)
+        if walls[i].collider().point_query(level.ball).distance < BALL_RADIUS:
+            return level
+    return replace(level, walls=tuple(walls))
