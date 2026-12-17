@@ -2,8 +2,8 @@ from unittest.mock import patch
 
 import pytest
 
-from physics import can_place, simulate
-from training_levels import training_level
+from physics import Level, Platform, can_place, simulate
+from training_levels import simulate_batch, training_level
 
 
 @pytest.mark.parametrize("stage", range(4))
@@ -22,3 +22,19 @@ def test_training_level(stage):
 def test_unknown_stage():
     with pytest.raises(ValueError):
         training_level(42, 4)
+
+
+def test_parallel_shots():
+    pairs = [(Level(), Platform(150, 160, -11)), (Level(), Platform(150, 160, 0))]
+    for stage in range(4):
+        level = training_level(19, stage)
+        pairs.append((level, Platform(level.ball[0], 150, -20)))
+    expected = simulate_batch(pairs)
+    assert expected[0].hit and not expected[1].hit
+    assert simulate_batch(pairs, workers=2) == expected
+
+
+def test_batch_limits():
+    assert simulate_batch([]) == []
+    with pytest.raises(ValueError):
+        simulate_batch([], workers=0)

@@ -1,3 +1,4 @@
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from random import Random
 
@@ -38,3 +39,17 @@ def training_level(seed, stage=0):
         if simulate(level, move).hit:
             return level
     raise RuntimeError(f"No reachable target for seed {seed}, stage {stage}")
+
+
+def run_shot(pair):
+    level, platform = pair
+    return simulate(level, platform)
+
+
+def simulate_batch(pairs, workers=1):
+    if workers < 1:
+        raise ValueError("Expected at least one worker")
+    if workers == 1:
+        return [run_shot(pair) for pair in pairs]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(run_shot, pairs))
