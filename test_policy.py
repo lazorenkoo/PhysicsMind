@@ -58,3 +58,27 @@ def test_policy_weights(tmp_path):
     restored = create_policy()
     restored.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     assert propose_move(restored, Level()) == propose_move(model, Level())
+
+
+def test_mirrored_observations():
+    from training_levels import mirror_level
+    walls = (Wall((225, 175), (375, 225), "belt"),
+             Wall((550, 170), (490, 260), "reverse belt"),
+             Wall((600, 100), (660, 100), "spring"))
+    level = Level(walls=walls)
+    batch = observations([level, mirror_level(level)])
+    torch.testing.assert_close(batch[0], batch[1])
+
+
+def test_mirrored_actions():
+    from training_levels import mirror_level
+    from physics import WIDTH, simulate
+    level = Level(walls=())
+    mirrored = mirror_level(level)
+    action = [0.2, -0.5, -0.3]
+    right = decode_move(level, action)
+    left = decode_move(mirrored, action)
+    assert left.x + right.x == WIDTH
+    assert left.angle == -right.angle
+    assert left.y == right.y
+    assert simulate(level, right).hit == simulate(mirrored, left).hit

@@ -26,12 +26,23 @@ def create_policy():
     )
 
 
+def policy_map(level):
+    data = level_map(level)
+    if level.target[0] < level.ball[0]:
+        data = np.flip(data, axis=2)
+        data[CHANNELS.index("belt_x")] *= -1
+    return data
+
+
 def observations(levels):
-    return torch.from_numpy(np.stack([level_map(level) for level in levels]))
+    return torch.from_numpy(np.stack([policy_map(level) for level in levels]))
 
 
 def decode_move(level, action):
     offset, height, tilt = map(tanh, action)
+    if level.target[0] < level.ball[0]:
+        offset = -offset
+        tilt = -tilt
     angle = tilt * 60
     half = PLATFORM_LENGTH / 2
     margin = half * cos(radians(angle)) + PLATFORM_RADIUS
