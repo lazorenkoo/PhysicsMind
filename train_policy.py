@@ -1,3 +1,4 @@
+import argparse
 from math import dist
 from pathlib import Path
 
@@ -41,6 +42,7 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
     policy.train()
     optimizer = torch.optim.Adam(policy.parameters(), lr=0.0005)
     scores = []
+    hits = []
     if resume and not checkpoint:
         raise ValueError("Missing checkpoint path")
     if checkpoint:
@@ -54,6 +56,7 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         policy.load_state_dict(state["policy"])
         optimizer.load_state_dict(state["optimizer"])
         scores = state["scores"]
+        hits = state["hits"]
         torch.set_rng_state(state["rng"])
     end = steps if stop_after is None else min(steps, len(scores) + stop_after)
     for step in range(len(scores), end):
@@ -73,10 +76,12 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
         optimizer.step()
         scores.append(rewards.mean().item())
+        hits.append(int((rewards == 2).sum()))
         if checkpoint and ((step + 1) % 10 == 0 or step + 1 == end):
             torch.save({
                 "config": config,
                 "scores": scores,
+                "hits": hits,
                 "policy": policy.state_dict(),
                 "optimizer": optimizer.state_dict(),
                 "rng": torch.get_rng_state(),
@@ -95,7 +100,22 @@ def evaluate_policy(policy, levels):
     return hits
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--steps", type=int, default=120)
+    parser.add_argument("--stop-after", type=int)
+    parser.add_argument("--resume", action="store_true")
+    args = parser.parse_args(argv)
+    checkpoint = Path("mixed_training.pt")
+    if args.resume and not checkpoint.exists():
+        parser.error("No mixed_training.pt to resume")
+    if args.stop_after is not None and args.stop_after < 1:
+        parser.error("--stop-after must be positive")
+    if not args.resume and checkpoint.exists():
+        previous = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        if len(previous["scores"]) < previous["config"][0]:
+            parser.error("Unfinished training found. Use --resume with matching --steps")
+
     torch.set_num_threads(2)
     torch.manual_seed(42)
     policy = create_policy()
@@ -105,7 +125,15 @@ def main():
         tests.append(levels)
     before = [evaluate_policy(policy, levels) for levels in tests]
     print("Before training:", before)
-    train_policy(policy)
+    scores = train_policy(policy, steps=args.steps, checkpoint=checkpoint,
+                          resume=args.resume, stop_after=args.stop_after)
+    state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    total = len(scores) * state["config"][1]
+    print(f"Steps: {len(scores)}/{args.steps}, mean reward: {sum(scores)/len(scores):.4f}")
+    print(f"Training hits: {sum(state['hits'])}/{total}")
+    if len(scores) < args.steps:
+        print(f"Continue with --steps {args.steps} --resume")
+        return
     output = "mixed_policy.pt" if Path("shot_policy.pt").exists() else "shot_policy.pt"
     torch.save(policy.state_dict(), output)
     after = [evaluate_policy(policy, levels) for levels in tests]

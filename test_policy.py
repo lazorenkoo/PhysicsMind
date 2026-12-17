@@ -108,3 +108,26 @@ def test_mixed_training_batch():
     custom = [level for level in levels if level.walls is not None]
     assert {len(level.walls) for level in custom} == {0, 1, 2, 3}
     assert {level.ball[0] < level.target[0] for level in custom} == {True, False}
+
+
+def test_training_cli(tmp_path, monkeypatch, capsys):
+    import pytest
+    import train_policy
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(train_policy, "training_level", lambda *args: Level(walls=()))
+    monkeypatch.setattr(train_policy, "generate_level", lambda seed: Level())
+    monkeypatch.setattr(train_policy, "evaluate_policy", lambda *args: 0)
+    monkeypatch.setattr(torch, "set_num_threads", lambda n: None)
+    original = tmp_path / "shot_policy.pt"
+    original.write_bytes(b"original")
+    args = ["--steps", "2"]
+    train_policy.main(args + ["--stop-after", "1"])
+    assert not (tmp_path / "mixed_policy.pt").exists()
+    with pytest.raises(SystemExit):
+        train_policy.main(args)
+    train_policy.main(args + ["--resume"])
+    state = torch.load("mixed_training.pt", weights_only=True)
+    assert len(state["hits"]) == len(state["scores"]) == 2
+    assert "Training hits:" in capsys.readouterr().out
+    assert original.read_bytes() == b"original"
+    assert (tmp_path / "mixed_policy.pt").is_file()
