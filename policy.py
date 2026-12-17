@@ -1,0 +1,52 @@
+from math import cos, radians, sin, tanh
+
+import numpy as np
+import torch
+from torch import nn
+
+from level_map import CHANNELS, level_map
+from physics import BALL_RADIUS, PLATFORM_LENGTH, PLATFORM_RADIUS, WIDTH, Platform, can_place
+
+
+def create_policy():
+    return nn.Sequential(
+        nn.Conv2d(len(CHANNELS), 16, 5, stride=2, padding=2),
+        nn.ReLU(),
+        nn.MaxPool2d(2),
+        nn.Conv2d(16, 24, 3, padding=1),
+        nn.ReLU(),
+        nn.MaxPool2d(2),
+        nn.Conv2d(24, 32, 3, padding=1),
+        nn.ReLU(),
+        nn.MaxPool2d(2),
+        nn.Flatten(),
+        nn.Linear(32 * 6 * 8, 64),
+        nn.ReLU(),
+        nn.Linear(64, 3),
+    )
+
+
+def observations(levels):
+    return torch.from_numpy(np.stack([level_map(level) for level in levels]))
+
+
+def decode_move(level, action):
+    offset, height, tilt = map(tanh, action)
+    angle = tilt * 60
+    half = PLATFORM_LENGTH / 2
+    margin = half * cos(radians(angle)) + PLATFORM_RADIUS
+    x = level.ball[0] + offset * (margin - PLATFORM_RADIUS)
+    x = min(max(x, margin), WIDTH - margin)
+    bottom = half * abs(sin(radians(angle))) + PLATFORM_RADIUS
+    top = level.ball[1] - BALL_RADIUS - bottom - 1
+    if top < bottom:
+        return None
+    y = bottom + (height + 1) * (top - bottom) / 2
+    move = Platform(x, y, angle)
+    return move if can_place(level, move) else None
+
+
+@torch.inference_mode()
+def propose_move(policy, level):
+    action = policy(observations([level]))[0]
+    return decode_move(level, action.tolist())
