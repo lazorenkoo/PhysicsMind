@@ -334,3 +334,36 @@ def test_custom_policy(monkeypatch, tmp_path, move):
     propose.assert_called_once()
     assert propose.call_args.args[1].walls == ()
     assert bool(draw.call_args.args[4]) == (move is not None and move.angle == -11)
+
+
+def test_shot_report():
+    from physics import Result
+    level = Level(target=(500, 300))
+    move = Platform(140, 180, -12.25)
+    miss = Result(False, [(100, 100), (530, 340), (700, 300)])
+    text = game.shot_report("CNN", level, move, miss)
+    assert "X 140 Y 180" in text
+    assert "Miss" in text
+    assert "Center 50.0px" in text
+    assert "Limit 20.0px" in text
+    hit = Result(True, [(520, 300)])
+    assert "Hit" in game.shot_report("CNN", level, move, hit)
+
+
+def test_skipped_shot_allows_manual_play(monkeypatch, tmp_path):
+    import policy
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    torch.save(policy.create_policy().state_dict(), tmp_path / "shot_policy.pt")
+    monkeypatch.setattr(policy, "propose_move", Mock(return_value=Platform(150, 100, 0)))
+    event = pygame.event.Event
+    frames = [[event(pygame.KEYDOWN, key=pygame.K_a)],
+              [event(pygame.KEYDOWN, key=pygame.K_SPACE), event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    assert not draw.call_args_list[0].args[4]
+    assert draw.call_args.args[4]
+    assert draw.call_args.args[2].angle == -15

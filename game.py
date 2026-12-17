@@ -1,4 +1,5 @@
 from datetime import datetime
+from math import dist
 from pathlib import Path
 
 import pygame
@@ -291,6 +292,14 @@ def draw_editor_help(screen, font):
         screen.blit(font.render(line, True, color), (156, 100 + i * 32))
 
 
+def shot_report(name, level, move, result):
+    closest = min(dist(point, level.target) for point in result.trajectory)
+    limit = level.target_radius - BALL_RADIUS
+    position = f"X {move.x:.0f} Y {move.y:.0f}   {move.angle:.1f} deg"
+    outcome = "Hit" if result.hit else "Miss"
+    return f"{name}   {position}   {outcome}   Center {closest:.1f}px   Limit {limit:.1f}px"
+
+
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT + 48))
@@ -309,6 +318,7 @@ def main():
     has_policy = policy_path.is_file()
     policy = None
     shot_name = "Model"
+    report = None
     history = []
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
@@ -574,7 +584,7 @@ def main():
                     model_move = propose_move(policy, level)
                     shot_name = "CNN"
                     if model_move is None:
-                        warning = "CNN placement blocked. Try manual play."
+                        warning = "CNN proposed an invalid platform. Space for manual play."
                         continue
                 if event.key == pygame.K_p:
                     preview = not preview
@@ -640,7 +650,14 @@ def main():
                     selected = None
                     save_status = None
                     result = simulate(level, model_move or platform, record=True)
-                    if (edited or direct) and model_move is not None and not result.hit:
+                    report = None
+                    if direct:
+                        report = shot_report(shot_name, level, model_move, result)
+                        if not result.hit:
+                            warning = report + "   Space manual"
+                            result = model_move = report = None
+                            continue
+                    if edited and model_move is not None and not result.hit:
                         result = model_move = None
                         warning = f"{shot_name} missed. Try manual play."
                         continue
@@ -694,7 +711,10 @@ def main():
             message += "    P hide" if preview else "    P path"
         if warning:
             message = warning
-        message = f"Level {number}    {message}    N next    E edit"
+        elif model_move is not None and report and frame == last:
+            message = report + "   R reset"
+        else:
+            message = f"Level {number}    {message}    N next    E edit"
         if editing:
             for item in level.segments():
                 for point in (item.start, item.end):
