@@ -367,3 +367,29 @@ def test_skipped_shot_allows_manual_play(monkeypatch, tmp_path):
     assert not draw.call_args_list[0].args[4]
     assert draw.call_args.args[4]
     assert draw.call_args.args[2].angle == -15
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_policy_selection(monkeypatch, tmp_path, mixed):
+    import policy
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    base = tmp_path / "shot_policy.pt"
+    other = tmp_path / "mixed_policy.pt"
+    base.touch()
+    if mixed:
+        other.touch()
+    load = Mock(side_effect=lambda path: path)
+    propose = Mock(return_value=None)
+    monkeypatch.setattr(policy, "load_policy", load)
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    keys = [pygame.K_a, pygame.K_TAB, pygame.K_a, pygame.K_TAB, pygame.K_a]
+    frames = [[event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    game.main()
+    paths = [call.args[0] for call in propose.call_args_list]
+    assert paths == [base, other if mixed else base, base]
+    assert load.call_count == (3 if mixed else 1)

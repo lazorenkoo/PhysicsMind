@@ -292,6 +292,22 @@ def draw_editor_help(screen, font):
         screen.blit(font.render(line, True, color), (156, 100 + i * 32))
 
 
+def draw_status(screen, font, message):
+    lines = [message]
+    if font.size(message)[0] > WIDTH - 32:
+        middle = len(message) // 2
+        split = message.rfind("  ", 0, middle + 2)
+        if split < 0:
+            split = message.find(" ", middle)
+        if split > 0:
+            lines = [message[:split].strip(), message[split:].strip()]
+    y = HEIGHT + (48 - len(lines) * 22) // 2
+    for line in lines:
+        label = font.render(line, True, "#e2e8f0")
+        screen.blit(label, (16, y))
+        y += 22
+
+
 def shot_report(name, level, move, result):
     closest = min(dist(point, level.target) for point in result.trajectory)
     limit = level.target_radius - BALL_RADIUS
@@ -315,7 +331,13 @@ def main():
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
     policy_path = weights.with_name("shot_policy.pt")
+    original_path = policy_path
+    mixed_path = weights.with_name("mixed_policy.pt")
+    if not original_path.is_file() and mixed_path.is_file():
+        policy_path = mixed_path
     has_policy = policy_path.is_file()
+    can_switch = original_path.is_file() and mixed_path.is_file()
+    policy_name = "CNN Base" if policy_path == original_path else "CNN Mixed"
     policy = None
     shot_name = "Model"
     report = None
@@ -564,6 +586,21 @@ def main():
                 continue
 
             if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_TAB:
+                    if result is not None:
+                        warning = "Press R before switching networks"
+                        continue
+                    candidate = mixed_path if policy_path == original_path else original_path
+                    if not candidate.is_file():
+                        warning = f"Missing {candidate.name}"
+                        continue
+                    policy_path = candidate
+                    policy_name = "CNN Base" if policy_path == original_path else "CNN Mixed"
+                    policy = None
+                    has_policy = True
+                    can_switch = original_path.is_file() and mixed_path.is_file()
+                    warning = f"{policy_name} selected. Press A to shoot."
+                    continue
                 custom = level.walls is not None
                 if custom and event.key in (pygame.K_h, pygame.K_p):
                     warning = "Map and path require a standard level. Press A for CNN."
@@ -571,7 +608,7 @@ def main():
                 direct = event.key == pygame.K_a or (custom and event.key == pygame.K_m)
                 if direct and result is None:
                     if not policy_path.is_file():
-                        warning = "Missing shot_policy.pt. Run train_policy.py first."
+                        warning = f"Missing {policy_path.name}. Run train_policy.py first."
                         continue
                     from policy import load_policy, propose_move
                     if policy is None:
@@ -579,12 +616,12 @@ def main():
                         try:
                             policy = load_policy(policy_path)
                         except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError):
-                            warning = "Cannot load shot_policy.pt. Try manual play."
+                            warning = f"Cannot load {policy_path.name}. Try manual play."
                             continue
                     model_move = propose_move(policy, level)
-                    shot_name = "CNN"
+                    shot_name = policy_name
                     if model_move is None:
-                        warning = "CNN proposed an invalid platform. Space for manual play."
+                        warning = f"{policy_name} proposed an invalid platform. Space for manual play."
                         continue
                 if event.key == pygame.K_p:
                     preview = not preview
@@ -680,7 +717,9 @@ def main():
         ball = level.ball
         message = f"Drag    Wheel ({platform.angle}°)    Space shoot"
         if has_policy:
-            message += "    A CNN"
+            message += f"   A {policy_name}"
+            if can_switch:
+                message += "   Tab switch"
         if has_weights and level.walls is None:
             message += "    M model    V match    H map"
         if result is not None:
@@ -728,8 +767,7 @@ def main():
             if show_help:
                 draw_editor_help(screen, font)
                 message = "F1 or Esc to close help"
-        label = font.render(message, True, "#e2e8f0")
-        screen.blit(label, (16, HEIGHT + 15))
+        draw_status(screen, font, message)
         pygame.display.flip()
         clock.tick(60)
 
