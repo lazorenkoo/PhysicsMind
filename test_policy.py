@@ -82,3 +82,29 @@ def test_mirrored_actions():
     assert left.angle == -right.angle
     assert left.y == right.y
     assert simulate(level, right).hit == simulate(mirrored, left).hit
+
+
+def test_resume_training(tmp_path):
+    from train_policy import train_policy
+    path = tmp_path / "progress.pt"
+    torch.manual_seed(12)
+    model = create_policy()
+    initial = create_policy()
+    initial.load_state_dict(model.state_dict())
+    args = dict(steps=4, batch_size=4, seed=83)
+    expected = train_policy(model, **args)
+    train_policy(initial, checkpoint=path, stop_after=2, **args)
+    restored = create_policy()
+    actual = train_policy(restored, checkpoint=path, resume=True, **args)
+    assert actual == expected
+    for a, b in zip(restored.parameters(), model.parameters()):
+        torch.testing.assert_close(a, b)
+
+
+def test_mixed_training_batch():
+    from train_policy import training_batch
+    levels = training_batch(42, 16, 3)
+    assert sum(level.walls is None for level in levels) == 4
+    custom = [level for level in levels if level.walls is not None]
+    assert {len(level.walls) for level in custom} == {0, 1, 2, 3}
+    assert {level.ball[0] < level.target[0] for level in custom} == {True, False}

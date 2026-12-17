@@ -1,11 +1,13 @@
 from math import dist
+from pathlib import Path
 
 import torch
 from torch.distributions import Normal
 
+from levels import generate_level
 from physics import simulate
 from policy import create_policy, decode_move, observations, propose_move
-from training_levels import training_level
+from training_levels import mirror_level, training_level
 
 
 def reward(level, move):
@@ -18,17 +20,46 @@ def reward(level, move):
     return 1 / (1 + closest / 100)
 
 
-def train_policy(policy, steps=120, batch_size=32, seed=42):
+def training_batch(start, size, stage):
+    levels = []
+    for i in range(size):
+        if i % 4 == 0:
+            level = generate_level(start + i)
+        else:
+            level = training_level(start + i, (i - i // 4 - 1) % (stage + 1))
+            if (start + i) % 2:
+                level = mirror_level(level)
+        levels.append(level)
+    return levels
+
+
+def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
+                 resume=False, stop_after=None):
     if steps < 1 or batch_size < 2:
         raise ValueError("Need at least one step and two shots per batch")
     torch.manual_seed(seed)
     policy.train()
     optimizer = torch.optim.Adam(policy.parameters(), lr=0.0005)
     scores = []
-    for step in range(steps):
+    if resume and not checkpoint:
+        raise ValueError("Missing checkpoint path")
+    if checkpoint:
+        checkpoint = Path(checkpoint)
+        temporary = checkpoint.with_suffix(".tmp.pt")
+    config = (steps, batch_size, seed)
+    if resume:
+        state = torch.load(checkpoint, map_location="cpu", weights_only=True)
+        if state["config"] != config:
+            raise ValueError("Training settings differ from checkpoint")
+        policy.load_state_dict(state["policy"])
+        optimizer.load_state_dict(state["optimizer"])
+        scores = state["scores"]
+        torch.set_rng_state(state["rng"])
+    end = steps if stop_after is None else min(steps, len(scores) + stop_after)
+    for step in range(len(scores), end):
         start = seed + step * batch_size
         stage = step * 4 // steps
-        levels = [training_level(start + i, i % (stage + 1)) for i in range(batch_size)]
+        levels = training_batch(start, batch_size, stage)
         means = policy(observations(levels))
         noise = 0.3 - 0.2 * step / steps
         distribution = Normal(means, noise)
@@ -42,6 +73,15 @@ def train_policy(policy, steps=120, batch_size=32, seed=42):
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
         optimizer.step()
         scores.append(rewards.mean().item())
+        if checkpoint and ((step + 1) % 10 == 0 or step + 1 == end):
+            torch.save({
+                "config": config,
+                "scores": scores,
+                "policy": policy.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "rng": torch.get_rng_state(),
+            }, temporary)
+            temporary.replace(checkpoint)
     return scores
 
 
@@ -66,7 +106,8 @@ def main():
     before = [evaluate_policy(policy, levels) for levels in tests]
     print("Before training:", before)
     train_policy(policy)
-    torch.save(policy.state_dict(), "shot_policy.pt")
+    output = "mixed_policy.pt" if Path("shot_policy.pt").exists() else "shot_policy.pt"
+    torch.save(policy.state_dict(), output)
     after = [evaluate_policy(policy, levels) for levels in tests]
     print("After training:", after)
     total = sum(map(len, tests))
