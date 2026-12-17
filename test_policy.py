@@ -26,3 +26,15 @@ def test_single_proposal():
     assert decode_move(Level(ball=(150, 20)), [0, 0, 0]) is None
     blocked = Level(walls=(Wall((150, 0), (150, 400)),))
     assert decode_move(blocked, [0, 0, 0]) is None
+
+
+def test_policy_training():
+    from train_policy import train_policy, reward
+    torch.manual_seed(42)
+    model = create_policy()
+    before = model[-1].weight.detach().clone()
+    scores = train_policy(model, steps=2, batch_size=8)
+    assert len(scores) == 2
+    assert all(-1 <= score <= 2 for score in scores)
+    assert not torch.equal(before, model[-1].weight)
+    assert reward(Level(), None) == -1
