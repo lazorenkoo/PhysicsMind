@@ -131,3 +131,15 @@ def test_training_cli(tmp_path, monkeypatch, capsys):
     assert "Training hits:" in capsys.readouterr().out
     assert original.read_bytes() == b"original"
     assert (tmp_path / "mixed_policy.pt").is_file()
+
+
+def test_rejected_shot_reason():
+    policy = Mock(return_value=torch.zeros(1, 3))
+    level = Level(walls=(Wall((150, 0), (150, 400)),))
+    move, reason = propose_move(policy, level, explain=True)
+    policy.assert_called_once()
+    assert move is None and "obstacle" in reason
+    low = Level(ball=(150, 20))
+    assert "below ball" in propose_move(policy, low, explain=True)[1]
+    policy.return_value = torch.full((1, 3), float("nan"))
+    assert "network output" in propose_move(policy, level, explain=True)[1]

@@ -317,7 +317,7 @@ def test_custom_policy(monkeypatch, tmp_path, move):
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
     torch.save(policy.create_policy().state_dict(), tmp_path / "shot_policy.pt")
-    propose = Mock(return_value=move)
+    propose = Mock(return_value=(move, "Invalid placement"))
     monkeypatch.setattr(policy, "propose_move", propose)
     event = pygame.event.Event
     frames = [
@@ -356,7 +356,7 @@ def test_skipped_shot_allows_manual_play(monkeypatch, tmp_path):
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
     torch.save(policy.create_policy().state_dict(), tmp_path / "shot_policy.pt")
-    monkeypatch.setattr(policy, "propose_move", Mock(return_value=Platform(150, 100, 0)))
+    monkeypatch.setattr(policy, "propose_move", Mock(return_value=(Platform(150, 100, 0), None)))
     event = pygame.event.Event
     frames = [[event(pygame.KEYDOWN, key=pygame.K_a)],
               [event(pygame.KEYDOWN, key=pygame.K_SPACE), event(pygame.QUIT)]]
@@ -381,7 +381,7 @@ def test_policy_selection(monkeypatch, tmp_path, mixed):
     if mixed:
         other.touch()
     load = Mock(side_effect=lambda path: path)
-    propose = Mock(return_value=None)
+    propose = Mock(return_value=(None, "Invalid placement"))
     monkeypatch.setattr(policy, "load_policy", load)
     monkeypatch.setattr(policy, "propose_move", propose)
     event = pygame.event.Event

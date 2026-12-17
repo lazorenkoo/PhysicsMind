@@ -626,10 +626,10 @@ def main():
                         except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError, IndexError, KeyError):
                             warning = f"Cannot load {policy_path.name}. Try manual play."
                             continue
-                    model_move = propose_move(policy, level)
+                    model_move, reason = propose_move(policy, level, explain=True)
                     shot_name = policy_name
                     if model_move is None:
-                        warning = f"{policy_name} proposed an invalid platform. Space for manual play."
+                        warning = f"{policy_name}: {reason}. Space for manual play."
                         continue
                 if event.key == pygame.K_p:
                     preview = not preview

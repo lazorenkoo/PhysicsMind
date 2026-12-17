@@ -186,16 +186,20 @@ def simulate(level, platform=None, record=False):
     return Result(False, trajectory)
 
 
-def can_place(level, platform):
+def placement_error(level, platform):
     right = level.wall_x - WALL_WIDTH / 2
     if level.walls is not None:
         right = WIDTH
         for item in level.walls:
             if item.collider().segment_query(*platform.endpoints(), PLATFORM_RADIUS):
-                return False
+                return "Platform overlaps an obstacle"
     for x, y in platform.endpoints():
         if x < PLATFORM_RADIUS or x > right - PLATFORM_RADIUS:
-            return False
+            return "Platform outside placement area"
         if y < PLATFORM_RADIUS or y >= level.ball[1] - BALL_RADIUS - PLATFORM_RADIUS:
-            return False
-    return True
+            return "Platform outside height limits"
+    return None
+
+
+def can_place(level, platform):
+    return placement_error(level, platform) is None

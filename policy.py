@@ -5,7 +5,7 @@ import torch
 from torch import nn
 
 from level_map import CHANNELS, level_map
-from physics import BALL_RADIUS, PLATFORM_LENGTH, PLATFORM_RADIUS, WIDTH, Platform, can_place
+from physics import BALL_RADIUS, PLATFORM_LENGTH, PLATFORM_RADIUS, WIDTH, Platform, placement_error
 
 
 def create_policy():
@@ -38,9 +38,9 @@ def observations(levels):
     return torch.from_numpy(np.stack([policy_map(level) for level in levels]))
 
 
-def decode_move(level, action):
+def decode_shot(level, action):
     if not all(map(isfinite, action)):
-        return None
+        return None, "Invalid network output"
     offset, height, tilt = map(tanh, action)
     if level.target[0] < level.ball[0]:
         offset = -offset
@@ -53,16 +53,22 @@ def decode_move(level, action):
     bottom = half * abs(sin(radians(angle))) + PLATFORM_RADIUS
     top = level.ball[1] - BALL_RADIUS - bottom - 1
     if top < bottom:
-        return None
+        return None, "Not enough room below ball for this angle"
     y = bottom + (height + 1) * (top - bottom) / 2
     move = Platform(x, y, angle)
-    return move if can_place(level, move) else None
+    error = placement_error(level, move)
+    return (None if error else move), error
+
+
+def decode_move(level, action):
+    return decode_shot(level, action)[0]
 
 
 @torch.inference_mode()
-def propose_move(policy, level):
+def propose_move(policy, level, explain=False):
     action = policy(observations([level]))[0]
-    return decode_move(level, action.tolist())
+    shot = decode_shot(level, action.tolist())
+    return shot if explain else shot[0]
 
 
 def load_policy(path):
