@@ -1,0 +1,40 @@
+from dataclasses import replace
+from random import Random
+
+from physics import HEIGHT, WIDTH, MATERIALS, Level, Platform, Wall, can_place, simulate
+
+
+def training_level(seed, stage=0):
+    if stage not in range(4):
+        raise ValueError("Stage must be 0 to 3")
+    rng = Random(seed)
+    for _ in range(60):
+        x = rng.randint(100, 190)
+        ball = (x, rng.randint(460, 560))
+        move = Platform(x, rng.randint(90, 220), -rng.randint(10, 32))
+        walls = []
+        if stage >= 1:
+            wx = rng.randint(285, 365)
+            walls.append(Wall((wx, 0), (wx, rng.randint(65, 160))))
+        if stage >= 2:
+            y = rng.randint(80, 200)
+            end = (570, y + rng.randint(-60, 60))
+            walls.append(Wall((390, y), end, rng.choice(list(MATERIALS))))
+        if stage >= 3:
+            h = rng.randint(260, 440)
+            walls.append(Wall((430, h), (490, h), "spring", spring_height=rng.randrange(80, 240, 20)))
+
+        level = Level(ball=ball, walls=tuple(walls), target=(-100, -100))
+        if not can_place(level, move):
+            continue
+        path = simulate(level, move, record=True).trajectory
+        points = [p for p in path if 400 + stage * 55 < p[0] < WIDTH - 40 and 50 < p[1] < HEIGHT - 40]
+        if not points:
+            continue
+        target = rng.choice(points)
+        if any(w.collider().point_query(target).distance < level.target_radius for w in walls):
+            continue
+        level = replace(level, target=target)
+        if simulate(level, move).hit:
+            return level
+    raise RuntimeError(f"No reachable target for seed {seed}, stage {stage}")
