@@ -261,7 +261,7 @@ def draw_library(screen, font, paths, index, thumbnail):
         y = 144 + row * 35
         if start + row == index:
             pygame.draw.rect(screen, "#334e70", (40, y - 5, 350, 30))
-        label = font.render(path.stem[:40], True, "#e2e8f0")
+        label = font.render(path.stem.split("__", 1)[-1][:40], True, "#e2e8f0")
         screen.blit(label, (50, y), (0, 0, 330, 30))
     if thumbnail is None:
         screen.blit(font.render("Preview unavailable", True, "#e2e8f0"), (494, 284))
@@ -278,10 +278,10 @@ def draw_editor_help(screen, font):
         "Middle click    Cycle materials and conveyor directions",
         "Right click / Delete    Remove wall or spring",
         "B    Place a spring at the cursor",
-        "G    Toggle grid snapping",
+        "G    Grid snapping      Ctrl+N    Empty level",
         "Ctrl+D    Copy wall or spring under cursor",
         "Ctrl+Z    Undo last change",
-        "S    Save draft      L    Next level    F2    Library",
+        "S    Save    Ctrl+S    Name draft    L    Next    F2    Library",
         "E    Leave editor      Space    Shoot in play mode",
         "F1 / Esc    Close help",
     ]
@@ -308,6 +308,7 @@ def main():
     history = []
     folder = Path(__file__).parent / "custom_levels"
     last_file = None
+    draft_name = None
     editing = False
     library = []
     show_help = False
@@ -329,6 +330,28 @@ def main():
 
             if event.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN, pygame.MOUSEWHEEL):
                 warning = None
+            if draft_name is not None:
+                if event.type == pygame.TEXTINPUT:
+                    allowed = (c for c in event.text if c.isalnum() or c in " -_")
+                    draft_name = (draft_name + "".join(allowed))[:24]
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        draft_name = None
+                    elif event.key == pygame.K_BACKSPACE:
+                        draft_name = draft_name[:-1]
+                    elif event.key == pygame.K_RETURN and draft_name.strip():
+                        stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+                        path = folder / f"{stamp}__{draft_name.strip()}.json"
+                        try:
+                            save_level(path, level, platform, draft=True)
+                            last_file = None
+                            draft_name = None
+                            warning = "Draft saved"
+                        except OSError:
+                            warning = "Save failed. Enter to retry or Esc to cancel"
+                if draft_name is None:
+                    pygame.key.stop_text_input()
+                continue
             if library:
                 step = 0
                 open_file = False
@@ -391,6 +414,19 @@ def main():
                     index = library.index(last_file) if last_file in library else 0
                     if library:
                         thumbnail = level_thumbnail(library[index])
+                    continue
+                if ctrl and event.key == pygame.K_n:
+                    history.append((level, platform, edited))
+                    level = Level(walls=())
+                    platform = Platform(level.ball[0], 160, -15)
+                    edited = True
+                    selected = None
+                    warning = "Empty level. Ctrl+Z to undo"
+                    continue
+                if ctrl and event.key == pygame.K_s:
+                    selected = None
+                    pygame.key.start_text_input()
+                    draft_name = ""
                     continue
                 if event.key == pygame.K_g:
                     grid = not grid
@@ -638,6 +674,8 @@ def main():
                 for point in (item.start, item.end):
                     pygame.draw.circle(screen, "#e2e8f0", screen_point(point), 5)
             message = warning or "F1 help   F2 library   Drag walls   B spring   G grid   S save   L load   E play"
+            if draft_name is not None:
+                message = warning or f"Name: {draft_name}_    Enter save    Esc cancel"
             if library:
                 draw_library(screen, font, library, index, thumbnail)
                 message = warning or "Click / Wheel / Arrows select    Double-click / Enter load    Esc cancel"

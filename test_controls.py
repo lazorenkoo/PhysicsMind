@@ -279,3 +279,32 @@ def test_library_mouse(monkeypatch, tmp_path):
     assert previews[0] is previews[3] is None
     assert previews[1] is previews[2] and previews[1].get_size() == (352, 264)
     assert draw.call_args.args[1] == saved
+
+
+def test_named_empty_level(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    event = pygame.event.Event
+
+    def ctrl(code):
+        return event(pygame.KEYDOWN, key=code, mod=pygame.KMOD_CTRL)
+
+    save = [ctrl(pygame.K_s), event(pygame.TEXTINPUT, text="../Ramp: 1"),
+            event(pygame.KEYDOWN, key=pygame.K_RETURN)]
+    frames = [
+        [event(pygame.KEYDOWN, key=pygame.K_e), ctrl(pygame.K_n)],
+        save, save,
+        [ctrl(pygame.K_z)],
+        [event(pygame.KEYDOWN, key=pygame.K_F2)],
+        [event(pygame.KEYDOWN, key=pygame.K_RETURN), event(pygame.QUIT)],
+    ]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+    paths = list((tmp_path / "custom_levels").glob("*__Ramp 1.json"))
+    assert len(paths) == 2
+    assert game.load_level(paths[0])[0].walls == ()
+    assert draw.call_args_list[3].args[1] == Level()
+    assert draw.call_args.args[1].walls == ()
