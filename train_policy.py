@@ -4,7 +4,7 @@ import torch
 from torch.distributions import Normal
 
 from physics import simulate
-from policy import decode_move, observations
+from policy import create_policy, decode_move, observations, propose_move
 from training_levels import training_level
 
 
@@ -43,3 +43,35 @@ def train_policy(policy, steps=120, batch_size=32, seed=42):
         optimizer.step()
         scores.append(rewards.mean().item())
     return scores
+
+
+def evaluate_policy(policy, levels):
+    policy.eval()
+    hits = 0
+    for level in levels:
+        move = propose_move(policy, level)
+        if move is not None and simulate(level, move).hit:
+            hits += 1
+    return hits
+
+
+def main():
+    torch.set_num_threads(2)
+    torch.manual_seed(42)
+    policy = create_policy()
+    tests = []
+    for stage in range(4):
+        levels = [training_level(100000 + stage * 100 + i, stage) for i in range(50)]
+        tests.append(levels)
+    before = [evaluate_policy(policy, levels) for levels in tests]
+    print("Before training:", before)
+    train_policy(policy)
+    torch.save(policy.state_dict(), "shot_policy.pt")
+    after = [evaluate_policy(policy, levels) for levels in tests]
+    print("After training:", after)
+    total = sum(map(len, tests))
+    print(f"Hits: {sum(before)}/{total} -> {sum(after)}/{total}")
+
+
+if __name__ == "__main__":
+    main()

@@ -38,3 +38,23 @@ def test_policy_training():
     assert all(-1 <= score <= 2 for score in scores)
     assert not torch.equal(before, model[-1].weight)
     assert reward(Level(), None) == -1
+
+
+def test_evaluate_policy():
+    from train_policy import evaluate_policy
+    from physics import Platform
+    from unittest.mock import patch
+
+    moves = [Platform(150, 160, -11), None, Platform(150, 160, 0)]
+    with patch("train_policy.propose_move", side_effect=moves) as propose:
+        assert evaluate_policy(create_policy(), [Level()] * 3) == 1
+        assert propose.call_count == 3
+
+
+def test_policy_weights(tmp_path):
+    path = tmp_path / "shot_policy.pt"
+    model = create_policy()
+    torch.save(model.state_dict(), path)
+    restored = create_policy()
+    restored.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    assert propose_move(restored, Level()) == propose_move(model, Level())
