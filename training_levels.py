@@ -53,3 +53,17 @@ def simulate_batch(pairs, workers=1):
         return [run_shot(pair) for pair in pairs]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(run_shot, pairs))
+
+
+def mirror_level(level):
+    def flip(point):
+        return WIDTH - point[0], point[1]
+
+    walls = []
+    for wall in level.walls:
+        a, b = flip(wall.start), flip(wall.end)
+        if wall.surface == "spring":
+            a, b = b, a
+        walls.append(replace(wall, start=a, end=b))
+    return replace(level, ball=flip(level.ball), target=flip(level.target),
+                   wall_x=WIDTH - level.wall_x, walls=tuple(walls))

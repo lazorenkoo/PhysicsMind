@@ -38,3 +38,13 @@ def test_batch_limits():
     assert simulate_batch([]) == []
     with pytest.raises(ValueError):
         simulate_batch([], workers=0)
+
+
+def test_mirror_level():
+    from training_levels import mirror_level
+    level = training_level(47, 3)
+    flipped = mirror_level(level)
+    assert flipped.ball[0] > flipped.target[0]
+    assert flipped.walls[-1].start[0] < flipped.walls[-1].end[0]
+    assert mirror_level(flipped).walls == level.walls
+    assert mirror_level(flipped).target == pytest.approx(level.target)
