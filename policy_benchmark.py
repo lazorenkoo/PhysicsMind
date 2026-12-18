@@ -44,19 +44,61 @@ def ramp_levels(seed=700000, count=200):
 
 
 @torch.inference_mode()
-def compare_adjustment(policy, levels):
+def paired_moves(policy, levels):
     before, after = [], []
     for level in levels:
         action = policy(observations([level]))[0].tolist()
         before.append(decode_shot(level, action, adjust=False)[0])
         after.append(decode_shot(level, action)[0])
+    return before, after
+
+
+def compare_adjustment(policy, levels):
+    before, after = paired_moves(policy, levels)
     for name, moves in (("Raw", before), ("Adjusted", after)):
         print(name, "hits", hits(levels, moves), "invalid", moves.count(None), "total", len(levels))
     return before, after
 
 
+def score_stages(policy, levels, stages=4):
+    before, after = paired_moves(policy, levels)
+    rows = []
+    for stage in range(stages):
+        group = levels[stage::stages]
+        raw = before[stage::stages]
+        adjusted = after[stage::stages]
+        rows.append((len(group), hits(group, raw), raw.count(None),
+                     hits(group, adjusted), adjusted.count(None)))
+    return rows
+
+
+def compare_policies(seed=810000):
+    groups = {
+        "ramps": ramp_levels(seed),
+        "standard": [generate_level(seed + 10000 + i) for i in range(100)],
+        "custom": [training_level(seed + 20000 + i, i % 4) for i in range(200)],
+    }
+    print("model group stage count raw_hits raw_invalid adjusted_hits adjusted_invalid")
+    for name in ("shot", "mixed", "ramp"):
+        policy = load_policy(f"{name}_policy.pt")
+        for group, levels in groups.items():
+            stages = 1 if group == "standard" else 4
+            rows = score_stages(policy, levels, stages)
+            for stage, row in enumerate(rows):
+                print(name, group, stage, *row)
+            print(name, group, "all", *map(sum, zip(*rows)))
+
+
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--seed", type=int, default=810000)
+    args = parser.parse_args()
     torch.set_num_threads(2)
+    if args.compare:
+        compare_policies(args.seed)
+        raise SystemExit
     benchmark(load_policy("shot_policy.pt"))
     ramps = ramp_levels()
     for path in ("shot_policy.pt", "mixed_policy.pt"):

@@ -226,3 +226,16 @@ def test_ramp_checkpoint_is_separate(tmp_path):
         train_policy(model, steps=2, batch_size=4, checkpoint=path, resume=True)
     scores = train_policy(model, steps=2, batch_size=4, checkpoint=path, ramps=True, resume=True)
     assert len(scores) == 2
+
+
+def test_stage_scores():
+    from policy_benchmark import score_stages
+    from physics import Platform
+    from unittest.mock import patch
+    hit = Platform(150, 160, -11)
+    miss = Platform(150, 160, 0)
+    before = [hit, None, miss, None, None]
+    after = [hit, hit, miss, miss, None]
+    with patch("policy_benchmark.paired_moves", return_value=(before, after)):
+        rows = score_stages(None, [Level()] * 5, stages=2)
+    assert rows == [(3, 1, 1, 1, 1), (2, 0, 2, 1, 0)]
