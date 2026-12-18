@@ -204,3 +204,25 @@ def test_lift_explanation():
     move, note = propose_move(policy, level, explain=True)
     policy.assert_called_once()
     assert move is not None and note.startswith("lift +")
+
+
+def test_ramp_batch():
+    from train_policy import ramp_batch
+    levels = ramp_batch(200000, 32)
+    assert levels == ramp_batch(200000, 32)
+    assert sum(level.walls is None for level in levels) == 8
+    for i, level in enumerate(levels):
+        if i % 4 >= 2:
+            assert len(level.walls) == 1 + (i // 4) % 4
+
+
+def test_ramp_checkpoint_is_separate(tmp_path):
+    import pytest
+    from train_policy import train_policy
+    path = tmp_path / "ramp.pt"
+    model = create_policy()
+    train_policy(model, steps=2, batch_size=4, checkpoint=path, ramps=True, stop_after=1)
+    with pytest.raises(ValueError):
+        train_policy(model, steps=2, batch_size=4, checkpoint=path, resume=True)
+    scores = train_policy(model, steps=2, batch_size=4, checkpoint=path, ramps=True, resume=True)
+    assert len(scores) == 2

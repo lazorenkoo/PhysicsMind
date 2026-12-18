@@ -34,13 +34,28 @@ def training_batch(start, size, stage):
     return levels
 
 
+def ramp_batch(start, size):
+    levels = []
+    for i in range(size):
+        seed = start + i
+        stage = (i // 4) % 4
+        if i % 4 == 0:
+            level = generate_level(seed)
+        else:
+            level = training_level(seed, stage, ramp=i % 4 != 1)
+            if (i // 16 + i) % 2:
+                level = mirror_level(level)
+        levels.append(level)
+    return levels
+
+
 def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
-                 resume=False, stop_after=None):
+                 resume=False, stop_after=None, ramps=False):
     if steps < 1 or batch_size < 2:
         raise ValueError("Need at least one step and two shots per batch")
     torch.manual_seed(seed)
     policy.train()
-    optimizer = torch.optim.Adam(policy.parameters(), lr=0.0005)
+    optimizer = torch.optim.Adam(policy.parameters(), lr=0.00008 if ramps else 0.0005)
     scores = []
     hits = []
     if resume and not checkpoint:
@@ -49,6 +64,8 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         checkpoint = Path(checkpoint)
         temporary = checkpoint.with_suffix(".tmp.pt")
     config = (steps, batch_size, seed)
+    if ramps:
+        config += ('ramps',)
     if resume:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != config:
@@ -62,10 +79,13 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
     for step in range(len(scores), end):
         start = seed + step * batch_size
         stage = step * 4 // steps
-        levels = training_batch(start, batch_size, stage)
+        if ramps:
+            levels = ramp_batch(start, batch_size)
+        else:
+            levels = training_batch(start, batch_size, stage)
         means = policy(observations(levels))
         noise = 0.3 - 0.2 * step / steps
-        distribution = Normal(means, noise)
+        distribution = Normal(means, noise * 0.4 if ramps else noise)
         actions = distribution.sample()
         moves = [decode_move(level, a) for level, a in zip(levels, actions.tolist())]
         rewards = torch.tensor([reward(level, m) for level, m in zip(levels, moves)])
