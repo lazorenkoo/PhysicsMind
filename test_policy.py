@@ -143,3 +143,27 @@ def test_rejected_shot_reason():
     assert "below ball" in propose_move(policy, low, explain=True)[1]
     policy.return_value = torch.full((1, 3), float("nan"))
     assert "network output" in propose_move(policy, level, explain=True)[1]
+
+
+def test_lift_above_ramp():
+    level = Level(walls=(Wall((116, 288), (271, 220)),))
+    policy = Mock(return_value=torch.tensor([[1.0739, 0.0426, -0.6342]]))
+    move = propose_move(policy, level)
+    policy.assert_called_once()
+    assert move is not None and can_place(level, move)
+    assert move.y > 270
+
+
+def test_lift_checks_other_obstacles():
+    from physics import Platform
+    from policy import clear_obstacles
+    move = Platform(150, 250, 0)
+    floor = Wall((90, 250), (200, 250), width=32)
+    level = Level(walls=(floor,))
+    lifted = clear_obstacles(level, move)
+    assert lifted.x == move.x and lifted.angle == move.angle
+    assert 271 < lifted.y < 272
+    assert can_place(level, lifted)
+    ceiling = Wall((90, 275), (200, 275))
+    blocked = Level(walls=(floor, ceiling))
+    assert decode_move(blocked, [0, 0, 0]) is None

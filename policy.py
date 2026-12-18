@@ -38,6 +38,25 @@ def observations(levels):
     return torch.from_numpy(np.stack([policy_map(level) for level in levels]))
 
 
+def clear_obstacles(level, move):
+    if not level.walls:
+        return move
+    angle = radians(move.angle)
+    nx, ny = -sin(angle), cos(angle)
+    lift = 0
+    for wall in level.walls:
+        if not wall.collider().segment_query(*move.endpoints(), PLATFORM_RADIUS):
+            continue
+        # Project the two wall ends onto the platform normal.
+        gap = wall.width / 2 + PLATFORM_RADIUS + 0.1
+        for x, y in (wall.start, wall.end):
+            distance = (x - move.x) * nx + (y - move.y) * ny
+            lift = max(lift, (distance + gap) / ny)
+    if lift > PLATFORM_LENGTH / 2:
+        return move
+    return Platform(move.x, move.y + lift, move.angle)
+
+
 def decode_shot(level, action):
     if not all(map(isfinite, action)):
         return None, "Invalid network output"
@@ -55,7 +74,7 @@ def decode_shot(level, action):
     if top < bottom:
         return None, "Not enough room below ball for this angle"
     y = bottom + (height + 1) * (top - bottom) / 2
-    move = Platform(x, y, angle)
+    move = clear_obstacles(level, Platform(x, y, angle))
     error = placement_error(level, move)
     return (None if error else move), error
 
