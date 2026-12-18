@@ -431,3 +431,31 @@ def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
     assert not draw.call_args_list[0].args[4]
     assert draw.call_args.args[4]
     assert policy.decode_move(Level(), [0, float("nan"), 0]) is None
+
+
+@pytest.mark.parametrize("names", [
+    ["shot", "mixed", "validated"],
+    ["shot", "validated"],
+    ["validated"],
+])
+def test_validated_selection(monkeypatch, tmp_path, names):
+    import policy
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    paths = [tmp_path / f"{name}_policy.pt" for name in names]
+    for path in paths:
+        path.touch()
+    monkeypatch.setattr(policy, "load_policy", lambda path: path)
+    propose = Mock(return_value=(None, "Invalid placement"))
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    keys = [pygame.K_a] + [pygame.K_TAB, pygame.K_a] * len(paths)
+    frames = [[event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    assert [call.args[0] for call in propose.call_args_list] == paths + paths[:1]
+    assert any("CNN Validated" in call.args[2] for call in status.call_args_list)

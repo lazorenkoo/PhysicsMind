@@ -338,14 +338,14 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
-    policy_path = weights.with_name("shot_policy.pt")
-    original_path = policy_path
-    mixed_path = weights.with_name("mixed_policy.pt")
-    if not original_path.is_file() and mixed_path.is_file():
-        policy_path = mixed_path
-    has_policy = policy_path.is_file()
-    can_switch = original_path.is_file() and mixed_path.is_file()
-    policy_name = "CNN Base" if policy_path == original_path else "CNN Mixed"
+    networks = {
+        weights.with_name("shot_policy.pt"): "CNN Base",
+        weights.with_name("mixed_policy.pt"): "CNN Mixed",
+        weights.with_name("validated_policy.pt"): "CNN Validated",
+    }
+    available = [path for path in networks if path.is_file()]
+    policy_path = available[0] if available else next(iter(networks))
+    policy_name = networks[policy_path]
     policy = None
     shot_name = "Model"
     report = None
@@ -598,15 +598,14 @@ def main():
                     if result is not None:
                         warning = "Press R before switching networks"
                         continue
-                    candidate = mixed_path if policy_path == original_path else original_path
-                    if not candidate.is_file():
-                        warning = f"Missing {candidate.name}"
+                    available = [path for path in networks if path.is_file()]
+                    if not available or available == [policy_path]:
+                        warning = "No other network available"
                         continue
-                    policy_path = candidate
-                    policy_name = "CNN Base" if policy_path == original_path else "CNN Mixed"
+                    index = available.index(policy_path) if policy_path in available else -1
+                    policy_path = available[(index + 1) % len(available)]
+                    policy_name = networks[policy_path]
                     policy = None
-                    has_policy = True
-                    can_switch = original_path.is_file() and mixed_path.is_file()
                     warning = f"{policy_name} selected. Press A to shoot."
                     continue
                 custom = level.walls is not None
@@ -726,9 +725,9 @@ def main():
         path = ()
         ball = level.ball
         message = f"Drag    Wheel ({platform.angle}°)    Space shoot"
-        if has_policy:
+        if available:
             message += f"   A {policy_name}"
-            if can_switch:
+            if len(available) > 1:
                 message += "   Tab switch"
         if has_weights and level.walls is None:
             message += "    M model    V match    H map"
