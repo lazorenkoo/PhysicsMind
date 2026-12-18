@@ -43,18 +43,38 @@ def clear_obstacles(level, move):
         return move
     angle = radians(move.angle)
     nx, ny = -sin(angle), cos(angle)
+    left, right = move.endpoints()
     lift = 0
+    clear = []
     for wall in level.walls:
-        if not wall.collider().segment_query(*move.endpoints(), PLATFORM_RADIUS):
+        shape = wall.collider()
+        if not shape.segment_query(left, right, PLATFORM_RADIUS):
+            clear.append((wall, shape))
             continue
-        # Project the two wall ends onto the platform normal.
         gap = wall.width / 2 + PLATFORM_RADIUS + 0.1
+        # Only the part within reach of the platform can block it.
+        (x, y), (end_x, end_y) = sorted((wall.start, wall.end))
+        low, high = 0, 1
+        if end_x > x:
+            low = max(0, (left[0] - gap - x) / (end_x - x))
+            high = min(1, (right[0] + gap - x) / (end_x - x))
+        for t in (low, high):
+            dx = x + t * (end_x - x) - move.x
+            dy = y + t * (end_y - y) - move.y
+            lift = max(lift, (dx * nx + dy * ny + gap) / ny)
+    if not 0 < lift <= PLATFORM_LENGTH / 2:
+        return move
+    raised = Platform(move.x, move.y + lift, move.angle)
+    for wall, shape in clear:
+        for start, end in zip(move.endpoints(), raised.endpoints()):
+            if shape.segment_query(start, end, PLATFORM_RADIUS):
+                return move
+        # Short obstacles can lie entirely inside the swept area.
         for x, y in (wall.start, wall.end):
             distance = (x - move.x) * nx + (y - move.y) * ny
-            lift = max(lift, (distance + gap) / ny)
-    if lift > PLATFORM_LENGTH / 2:
-        return move
-    return Platform(move.x, move.y + lift, move.angle)
+            if left[0] <= x <= right[0] and 0 <= distance <= lift * ny:
+                return move
+    return raised
 
 
 def decode_shot(level, action, adjust=True):
@@ -78,7 +98,10 @@ def decode_shot(level, action, adjust=True):
     if adjust:
         move = clear_obstacles(level, move)
     error = placement_error(level, move)
-    return (None if error else move), error
+    if error:
+        return None, error
+    note = f"lift +{move.y - y:.1f}px" if move.y > y else None
+    return move, note
 
 
 def decode_move(level, action):

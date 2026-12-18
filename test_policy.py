@@ -177,3 +177,30 @@ def test_adjustment_comparison():
     assert policy.call_count == 2
     assert before[0] is None and can_place(level, after[0])
     assert before[1] == after[1]
+
+
+def test_long_ramp_uses_local_height():
+    from physics import Platform
+    from policy import clear_obstacles
+    level = Level(walls=(Wall((50, 220), (750, 430)),))
+    move = Platform(150, 250, 0)
+    raised = clear_obstacles(level, move)
+    assert 280 < raised.y < 300
+    assert can_place(level, raised)
+
+
+def test_lift_does_not_cross_ceiling():
+    from physics import Platform
+    from policy import clear_obstacles
+    ramp = Wall((80, 210), (220, 290))
+    move = Platform(150, 250, 0)
+    for ceiling in (Wall((90, 275), (120, 275)), Wall((30, 275), (250, 275))):
+        assert clear_obstacles(Level(walls=(ramp, ceiling)), move) == move
+
+
+def test_lift_explanation():
+    level = Level(walls=(Wall((80, 250), (220, 250)),))
+    policy = Mock(return_value=torch.zeros(1, 3))
+    move, note = propose_move(policy, level, explain=True)
+    policy.assert_called_once()
+    assert move is not None and note.startswith("lift +")

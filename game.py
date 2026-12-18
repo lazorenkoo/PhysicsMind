@@ -628,6 +628,8 @@ def main():
                             continue
                     model_move, reason = propose_move(policy, level, explain=True)
                     shot_name = policy_name
+                    if model_move is not None and reason:
+                        shot_name += f' ({reason})'
                     if model_move is None:
                         warning = f"{policy_name}: {reason}. Space for manual play."
                         continue
