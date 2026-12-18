@@ -48,3 +48,13 @@ def test_mirror_level():
     assert flipped.walls[-1].start[0] < flipped.walls[-1].end[0]
     assert mirror_level(flipped).walls == level.walls
     assert mirror_level(flipped).target == pytest.approx(level.target)
+
+
+@pytest.mark.parametrize("stage", range(4))
+def test_reachable_ramp(stage):
+    with patch("training_levels.simulate", wraps=simulate) as check:
+        level = training_level(347, stage, ramp=True)
+    scene, move = check.call_args.args
+    assert scene == level
+    assert can_place(level, move) and simulate(level, move).hit
+    assert level.walls[0].start[0] < level.ball[0] < level.walls[0].end[0]

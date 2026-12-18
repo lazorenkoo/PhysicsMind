@@ -57,7 +57,7 @@ def clear_obstacles(level, move):
     return Platform(move.x, move.y + lift, move.angle)
 
 
-def decode_shot(level, action):
+def decode_shot(level, action, adjust=True):
     if not all(map(isfinite, action)):
         return None, "Invalid network output"
     offset, height, tilt = map(tanh, action)
@@ -74,7 +74,9 @@ def decode_shot(level, action):
     if top < bottom:
         return None, "Not enough room below ball for this angle"
     y = bottom + (height + 1) * (top - bottom) / 2
-    move = clear_obstacles(level, Platform(x, y, angle))
+    move = Platform(x, y, angle)
+    if adjust:
+        move = clear_obstacles(level, move)
     error = placement_error(level, move)
     return (None if error else move), error
 

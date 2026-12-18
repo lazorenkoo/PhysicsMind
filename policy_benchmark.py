@@ -6,7 +6,7 @@ from evaluate import fixed_move
 from levels import generate_level
 from model import choose_move, load_model
 from physics import can_place, simulate
-from policy import load_policy, propose_move
+from policy import decode_shot, load_policy, observations, propose_move
 from training_levels import mirror_level, training_level
 
 
@@ -35,6 +35,30 @@ def benchmark(policy, seed=500000, count=50):
         compare(f"Mirror {stage}", [mirror_level(level) for level in levels], policy)
 
 
+def ramp_levels(seed=700000, count=200):
+    levels = []
+    for i in range(count):
+        level = training_level(seed + i, i % 4, ramp=True)
+        levels.append(mirror_level(level) if (i // 4) % 2 else level)
+    return levels
+
+
+@torch.inference_mode()
+def compare_adjustment(policy, levels):
+    before, after = [], []
+    for level in levels:
+        action = policy(observations([level]))[0].tolist()
+        before.append(decode_shot(level, action, adjust=False)[0])
+        after.append(decode_shot(level, action)[0])
+    for name, moves in (("Raw", before), ("Adjusted", after)):
+        print(name, "hits", hits(levels, moves), "invalid", moves.count(None), "total", len(levels))
+    return before, after
+
+
 if __name__ == "__main__":
     torch.set_num_threads(2)
     benchmark(load_policy("shot_policy.pt"))
+    ramps = ramp_levels()
+    for path in ("shot_policy.pt", "mixed_policy.pt"):
+        print(path)
+        compare_adjustment(load_policy(path), ramps)

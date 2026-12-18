@@ -167,3 +167,13 @@ def test_lift_checks_other_obstacles():
     ceiling = Wall((90, 275), (200, 275))
     blocked = Level(walls=(floor, ceiling))
     assert decode_move(blocked, [0, 0, 0]) is None
+
+
+def test_adjustment_comparison():
+    from policy_benchmark import compare_adjustment
+    level = Level(walls=(Wall((116, 288), (271, 220)),))
+    policy = Mock(return_value=torch.tensor([[1.0739, 0.0426, -0.6342]]))
+    before, after = compare_adjustment(policy, [level, Level()])
+    assert policy.call_count == 2
+    assert before[0] is None and can_place(level, after[0])
+    assert before[1] == after[1]

@@ -5,7 +5,7 @@ from random import Random
 from physics import HEIGHT, WIDTH, MATERIALS, Level, Platform, Wall, can_place, simulate
 
 
-def training_level(seed, stage=0):
+def training_level(seed, stage=0, ramp=False):
     if stage not in range(4):
         raise ValueError("Stage must be 0 to 3")
     rng = Random(seed)
@@ -14,6 +14,13 @@ def training_level(seed, stage=0):
         ball = (x, rng.randint(460, 560))
         move = Platform(x, rng.randint(90, 220), -rng.randint(10, 32))
         walls = []
+        if ramp:
+            y = rng.randint(130, 270)
+            start = (x - rng.randint(15, 80), y + rng.randint(0, 40))
+            end = (x + rng.randint(40, 130), y - rng.randint(0, 80))
+            surface = rng.choice(("normal", "ice", "soft", "rubber", "rough"))
+            walls.append(Wall(start, end, surface, width=rng.choice((8, 16, 24))))
+            move = replace(move, y=rng.randint(150, 340))
         if stage >= 1:
             wx = rng.randint(285, 365)
             walls.append(Wall((wx, 0), (wx, rng.randint(65, 160))))
