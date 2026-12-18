@@ -239,3 +239,28 @@ def test_stage_scores():
     with patch("policy_benchmark.paired_moves", return_value=(before, after)):
         rows = score_stages(None, [Level()] * 5, stages=2)
     assert rows == [(3, 1, 1, 1, 1), (2, 0, 2, 1, 0)]
+
+
+def test_validation_keeps_best_weights(monkeypatch, tmp_path):
+    import pytest
+    import validate_ramps
+    policy = torch.nn.Linear(1, 1)
+    output = tmp_path / "best.pt"
+    scores = []
+
+    def advance(model, **kwargs):
+        scores.append(0)
+        with torch.no_grad():
+            model.bias.fill_(len(scores))
+        return scores
+
+    monkeypatch.setattr(validate_ramps, "train_policy", advance)
+    evaluate = Mock(side_effect=[1, 3, 3, 2])
+    monkeypatch.setattr(validate_ramps, "evaluate_policy", evaluate)
+    levels = [Level()] * 3
+    result = validate_ramps.select_policy(policy, levels, output, steps=3, interval=1)
+    assert result == (1, 3)
+    assert torch.load(output, weights_only=True)["bias"].item() == 1
+    assert policy.bias.item() == 3
+    with pytest.raises(FileExistsError):
+        validate_ramps.select_policy(policy, levels, output)
