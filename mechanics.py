@@ -19,7 +19,7 @@ def follows_slope(path, wall):
 
 
 def mechanism_level(seed, surface):
-    if surface not in ("spring", "soft"):
+    if surface not in ("spring", "soft", "combo"):
         raise ValueError("Unknown mechanism")
     rng = Random(seed)
     for _ in range(60):
@@ -36,11 +36,16 @@ def mechanism_level(seed, surface):
             wall = Wall((cx-30, cy-20), (cx+30, cy-20), surface,
                         spring_height=rng.randrange(100, 240, 20))
         else:
-            wall = Wall((cx-30, cy-10), (cx+120, cy-70), surface)
+            wall = Wall((cx-30, cy-10), (cx+120, cy-70), "soft")
         level = replace(empty, walls=(wall,))
         if not can_place(level, move):
             continue
         flight = simulate(level, move, record=True).trajectory
+        if surface == "combo":
+            combo = add_spring_after_slope(level, move, flight, rng)
+            if combo is not None:
+                return combo
+            continue
         shape = wall.collider()
         targets = [p for p in flight if cx + 90 < p[0] < 760 and 48 < p[1] < 560
                    and shape.point_query(p).distance > level.target_radius]
@@ -56,3 +61,29 @@ def mechanism_level(seed, surface):
             continue
         return level
     raise RuntimeError(f"No {surface} level for seed {seed}")
+
+
+def add_spring_after_slope(level, move, flight, rng):
+    slope, = level.walls
+    if not follows_slope(flight, slope):
+        return None
+    points = [(x, y) for x, y in flight
+              if slope.end[0] + 45 < x < 640 and 65 < y < slope.end[1]]
+    if not points:
+        return None
+    x, y = map(round, rng.choice(points))
+    spring = Wall((x-30, y-20), (x+30, y-20), "spring",
+                  spring_height=rng.randrange(140, 320, 20))
+    level = replace(level, walls=(slope, spring))
+    result = simulate(level, move, record=True)
+    if not result.spring_launches:
+        return None
+    targets = [point for point in result.trajectory
+               if x + 65 < point[0] < 760 and y + 80 < point[1] < 560]
+    if not targets:
+        return None
+    level = replace(level, target=rng.choice(targets))
+    for walls in ((), (slope,), (spring,)):
+        if simulate(replace(level, walls=walls), move).hit:
+            return None
+    return level

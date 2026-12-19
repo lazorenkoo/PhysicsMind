@@ -120,3 +120,18 @@ def test_exact_paired_probability():
     assert mcnemar_exact(3, 3) == 1
     assert mcnemar_exact(6, 0) == mcnemar_exact(0, 6) == 0.03125
     assert mcnemar_exact(1, 7) == 18 / 256
+
+
+@pytest.mark.parametrize("seed", [12, 35, 101])
+def test_combo_needs_both_surfaces(seed):
+    with patch("mechanics.simulate", wraps=simulate) as check:
+        level = mechanism_level(seed, "combo")
+    move = check.call_args.args[1]
+    slope, spring = level.walls
+    assert (slope.surface, spring.surface) == ("soft", "spring")
+    result = simulate(level, move, record=True)
+    assert result.hit and result.spring_launches
+    assert follows_slope(result.trajectory, slope)
+    for walls in ((), (slope,), (spring,)):
+        assert not simulate(replace(level, walls=walls), move).hit
+    assert level == mechanism_level(seed, "combo")
