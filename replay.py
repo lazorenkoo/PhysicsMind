@@ -32,7 +32,10 @@ def read_result(data):
             raise ValueError("Invalid trajectory coordinates")
     if not isinstance(data["hit"], bool):
         raise ValueError("Invalid shot result")
-    return Result(data["hit"], points)
+    launches = data.get("spring_launches", 0)
+    if type(launches) is not int or launches < 0:
+        raise ValueError("Invalid spring count")
+    return Result(data["hit"], points, launches)
 
 
 def load_replay(filename):

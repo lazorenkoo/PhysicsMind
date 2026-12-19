@@ -50,6 +50,8 @@ def mechanism_level(seed, surface):
         result = simulate(level, move, record=True)
         if not result.hit or simulate(replace(level, walls=()), move).hit:
             continue
+        if surface == "spring" and not result.spring_launches:
+            continue
         if surface == "soft" and not follows_slope(result.trajectory, wall):
             continue
         return level

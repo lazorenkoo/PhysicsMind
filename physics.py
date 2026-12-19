@@ -90,6 +90,7 @@ def launch_ball(arbiter, space, data):
     gravity = -space.gravity.y
     speed = sqrt(2 * gravity * spring.spring_height) - gravity * TIME_STEP / 2
     body.velocity = body.velocity.x, speed
+    body.spring_launches += 1
 
 
 def slow_roll(arbiter, space, data):
@@ -147,6 +148,7 @@ def create_world(level, platform=None):
         add_platform(space, platform)
 
     ball = pymunk.Body()
+    ball.spring_launches = 0
     ball.position = level.ball
     shape = pymunk.Circle(ball, BALL_RADIUS)
     if level.walls is not None:
@@ -162,6 +164,7 @@ def create_world(level, platform=None):
 class Result:
     hit: bool
     trajectory: list[tuple[float, float]]
+    spring_launches: int = 0
 
 
 def simulate(level, platform=None, record=False):
@@ -178,12 +181,12 @@ def simulate(level, platform=None, record=False):
         # The whole ball must fit inside the ring.
         distance = ball.position.get_distance(level.target)
         if distance + BALL_RADIUS <= level.target_radius:
-            return Result(True, trajectory)
+            return Result(True, trajectory, ball.spring_launches)
 
         if x < -BALL_RADIUS or x > WIDTH + BALL_RADIUS or y < -BALL_RADIUS:
             break
 
-    return Result(False, trajectory)
+    return Result(False, trajectory, ball.spring_launches)
 
 
 def placement_error(level, platform):
