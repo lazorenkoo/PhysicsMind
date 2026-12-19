@@ -102,3 +102,21 @@ def test_balanced_checkpoint(tmp_path):
         train_policy(policy, steps=2, batch_size=8, checkpoint=path, mechanisms=True, resume=True)
     scores = train_policy(policy, steps=2, batch_size=8, checkpoint=path, balanced=True, resume=True)
     assert len(scores) == 2
+
+
+def test_paired_results():
+    from paired_benchmark import paired_counts
+
+    outcomes = [False, False, False, True, True, False, True, True, False, True]
+    with patch("paired_benchmark.hit", side_effect=outcomes) as hit:
+        assert paired_counts("old", "new", range(5)) == [1, 2, 1, 1]
+    assert [call.args[1] for call in hit.call_args_list] == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4]
+
+
+def test_exact_paired_probability():
+    from paired_benchmark import mcnemar_exact
+
+    assert mcnemar_exact(0, 0) == 1
+    assert mcnemar_exact(3, 3) == 1
+    assert mcnemar_exact(6, 0) == mcnemar_exact(0, 6) == 0.03125
+    assert mcnemar_exact(1, 7) == 18 / 256
