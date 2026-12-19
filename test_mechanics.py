@@ -135,3 +135,16 @@ def test_combo_needs_both_surfaces(seed):
     for walls in ((), (slope,), (spring,)):
         assert not simulate(replace(level, walls=walls), move).hit
     assert level == mechanism_level(seed, "combo")
+
+
+def test_combo_metrics():
+    from combo_benchmark import measure_combo
+
+    with patch("mechanics.simulate", wraps=simulate) as check:
+        level = mechanism_level(32, "combo")
+    move = check.call_args.args[1]
+    with patch("combo_benchmark.propose_move", side_effect=[move, None]) as propose:
+        counts = measure_combo(None, [level, level])
+    assert propose.call_count == 2
+    assert counts == dict(total=2, invalid=1, hits=1, used_both=1, both_hits=1,
+                          lost_without_slope=1, lost_without_spring=1, required_both=1)
