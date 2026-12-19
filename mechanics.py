@@ -1,0 +1,56 @@
+from dataclasses import replace
+from random import Random
+
+from physics import BALL_RADIUS, Level, Platform, Wall, can_place, simulate
+
+
+def follows_slope(path, wall):
+    shape = wall.collider()
+    start = None
+    for i, point in enumerate(path):
+        gap = shape.point_query(point).distance - BALL_RADIUS
+        if abs(gap) > 2:
+            start = None
+        elif start is None:
+            start = i
+        elif i - start >= 12 and abs(point[0] - path[start][0]) >= 40:
+            return True
+    return False
+
+
+def mechanism_level(seed, surface):
+    if surface not in ("spring", "soft"):
+        raise ValueError("Unknown mechanism")
+    rng = Random(seed)
+    for _ in range(60):
+        x = rng.randint(100, 160)
+        move = Platform(x, rng.randint(100, 190), -rng.randint(10, 23))
+        empty = Level(ball=(x, rng.randint(450, 550)), walls=(), target=(-100, -100))
+        path = simulate(empty, move, record=True).trajectory
+        landing = [(a, b) for (_, prev), (a, b) in zip(path, path[1:])
+                   if 310 < a < 480 and 170 < b < 320 and b < prev]
+        if not landing:
+            continue
+        cx, cy = map(round, rng.choice(landing))
+        if surface == "spring":
+            wall = Wall((cx-30, cy-20), (cx+30, cy-20), surface,
+                        spring_height=rng.randrange(100, 240, 20))
+        else:
+            wall = Wall((cx-30, cy-10), (cx+120, cy-70), surface)
+        level = replace(empty, walls=(wall,))
+        if not can_place(level, move):
+            continue
+        flight = simulate(level, move, record=True).trajectory
+        shape = wall.collider()
+        targets = [p for p in flight if cx + 90 < p[0] < 760 and 48 < p[1] < 560
+                   and shape.point_query(p).distance > level.target_radius]
+        if not targets:
+            continue
+        level = replace(level, target=rng.choice(targets))
+        result = simulate(level, move, record=True)
+        if not result.hit or simulate(replace(level, walls=()), move).hit:
+            continue
+        if surface == "soft" and not follows_slope(result.trajectory, wall):
+            continue
+        return level
+    raise RuntimeError(f"No {surface} level for seed {seed}")
