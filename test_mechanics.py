@@ -162,3 +162,21 @@ def test_combo_batch_and_bonus():
     assert reward(level, move) == 2
     assert reward(level, move, combo=True) == 3
     assert reward(level, None, combo=True) == -1
+
+
+def test_combo_comparison_sets():
+    from compare_combo import comparison_sets
+    from training_levels import mirror_level
+
+    groups = comparison_sets(3300000, 4)
+    assert len(groups) == 6
+    assert all(len(group) == 4 for group in groups.values())
+    assert groups["combo"][0] == mechanism_level(3300020, "combo")
+    assert groups["combo"][1] == mirror_level(mechanism_level(3300021, "combo"))
+
+
+def test_combo_report_labels(capsys):
+    from paired_benchmark import report
+
+    report("combo", [2, 4, 1, 3], "Balanced", "Combo")
+    assert "combo levels 10 Balanced 4 Combo 7 wins 4 losses 1" in capsys.readouterr().out

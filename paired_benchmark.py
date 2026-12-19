@@ -27,10 +27,10 @@ def mcnemar_exact(wins, losses):
     return min(1.0, 2 * tail / (2 ** n))
 
 
-def report(group, counts):
+def report(group, counts, old_name="Mechanics", new_name="Balanced"):
     neither, wins, losses, both = counts
-    print(group, "levels", sum(counts), "Mechanics", losses + both,
-          "Balanced", wins + both, "wins", wins, "losses", losses,
+    print(group, "levels", sum(counts), old_name, losses + both,
+          new_name, wins + both, "wins", wins, "losses", losses,
           "both", both, "neither", neither, "p", mcnemar_exact(wins, losses))
 
 
