@@ -437,8 +437,11 @@ def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
     ["shot", "mixed", "validated"],
     ["shot", "validated"],
     ["validated"],
+    ["shot", "mixed", "validated", "mechanics"],
+    ["shot", "mechanics"],
+    ["mechanics"],
 ])
-def test_validated_selection(monkeypatch, tmp_path, names):
+def test_network_selection(monkeypatch, tmp_path, names):
     import policy
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
@@ -458,4 +461,29 @@ def test_validated_selection(monkeypatch, tmp_path, names):
     monkeypatch.setattr(game, "draw_status", status)
     game.main()
     assert [call.args[0] for call in propose.call_args_list] == paths + paths[:1]
-    assert any("CNN Validated" in call.args[2] for call in status.call_args_list)
+    for name in ("validated", "mechanics"):
+        label = "CNN " + name.title()
+        shown = any(label in call.args[2] for call in status.call_args_list)
+        assert shown == (name in names)
+
+
+def test_mechanics_single_prediction(monkeypatch, tmp_path):
+    import policy
+    from mechanics import mechanism_level
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    path = tmp_path / "mechanics_policy.pt"
+    torch.save(policy.create_policy().state_dict(), path)
+    level = mechanism_level(505, "spring")
+    monkeypatch.setattr(game, "generate_level", lambda number: level)
+    propose = Mock(wraps=policy.propose_move)
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    frames = [[event(pygame.KEYDOWN, key=pygame.K_n)],
+              [event(pygame.KEYDOWN, key=pygame.K_a)], [], [event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    game.main()
+    propose.assert_called_once()
+    assert propose.call_args.args[1] == level
