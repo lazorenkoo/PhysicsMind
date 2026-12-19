@@ -42,3 +42,14 @@ def test_mechanism_batch():
     assert levels == [generate_level(500), training_level(501, 0),
                       mechanism_level(502, "spring"), mechanism_level(503, "soft"),
                       generate_level(504)]
+
+
+def test_benchmark_sets():
+    from mechanics_benchmark import benchmark_sets
+
+    groups = benchmark_sets(2200000, 4)
+    assert groups == benchmark_sets(2200000, 4)
+    assert set(groups) == {"standard", "hard", "ramps", "spring", "soft"}
+    assert all(len(levels) == 4 for levels in groups.values())
+    assert groups["spring"][0] == mechanism_level(2200012, "spring")
+    assert groups["soft"][0] == mechanism_level(2200016, "soft")

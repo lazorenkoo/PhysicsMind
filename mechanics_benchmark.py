@@ -2,9 +2,13 @@ from dataclasses import replace
 
 import torch
 
+from levels import generate_level
 from mechanics import follows_slope, mechanism_level
 from physics import simulate
 from policy import load_policy, propose_move
+from policy_benchmark import ramp_levels
+from train_policy import evaluate_policy
+from training_levels import mirror_level, training_level
 
 
 def measure(policy, levels):
@@ -30,10 +34,34 @@ def measure(policy, levels):
     return counts
 
 
+def benchmark_sets(seed=2200000, count=200):
+    hard = []
+    for i in range(count):
+        level = training_level(seed + count + i, 3)
+        hard.append(mirror_level(level) if i % 2 else level)
+    sets = {
+        "standard": [generate_level(seed + i) for i in range(count)],
+        "hard": hard,
+        "ramps": ramp_levels(seed + 2 * count, count),
+    }
+    for offset, surface in enumerate(("spring", "soft"), start=3):
+        start = seed + offset * count
+        sets[surface] = [mechanism_level(start + i, surface) for i in range(count)]
+    return sets
+
+
+def compare_policies(policies, sets):
+    for group, levels in sets.items():
+        for name, policy in policies.items():
+            if group in ("spring", "soft"):
+                counts = measure(policy, levels)
+            else:
+                counts = dict(total=len(levels), hits=evaluate_policy(policy, levels))
+            print(group, name, counts)
+
+
 if __name__ == "__main__":
     torch.set_num_threads(2)
-    for surface in ("spring", "soft"):
-        levels = [mechanism_level(1100000 + i, surface) for i in range(50)]
-        for name in ("shot", "mixed", "validated"):
-            policy = load_policy(f"{name}_policy.pt")
-            print(surface, name, measure(policy, levels))
+    names = ("shot", "mixed", "validated", "mechanics")
+    policies = {name: load_policy(f"{name}_policy.pt") for name in names}
+    compare_policies(policies, benchmark_sets())
