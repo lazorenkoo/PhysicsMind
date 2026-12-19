@@ -81,3 +81,24 @@ def test_horizontal_contact_is_not_a_slope():
     assert follows_slope(result.trajectory, level.walls[0])
     text = shot_report("CNN", level, Platform(120, 150, -15), result)
     assert "Along slope" not in text
+
+
+def test_balanced_batch():
+    from train_policy import balanced_batch, mechanism_batch, ramp_batch
+
+    levels = balanced_batch(2400000, 33)
+    assert levels[:16] == ramp_batch(2400000, 16)
+    assert levels[16:] == mechanism_batch(2400016, 17)
+
+
+def test_balanced_checkpoint(tmp_path):
+    from policy import create_policy
+    from train_policy import train_policy
+
+    path = tmp_path / "state.pt"
+    policy = create_policy()
+    train_policy(policy, steps=2, batch_size=8, checkpoint=path, balanced=True, stop_after=1)
+    with pytest.raises(ValueError, match="settings"):
+        train_policy(policy, steps=2, batch_size=8, checkpoint=path, mechanisms=True, resume=True)
+    scores = train_policy(policy, steps=2, batch_size=8, checkpoint=path, balanced=True, resume=True)
+    assert len(scores) == 2

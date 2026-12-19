@@ -68,11 +68,16 @@ def mechanism_batch(start, size):
     return levels
 
 
+def balanced_batch(start, size):
+    split = size // 2
+    return ramp_batch(start, split) + mechanism_batch(start + split, size - split)
+
+
 def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
-                 resume=False, stop_after=None, ramps=False, mechanisms=False):
-    if ramps and mechanisms:
+                 resume=False, stop_after=None, ramps=False, mechanisms=False, balanced=False):
+    if sum((ramps, mechanisms, balanced)) > 1:
         raise ValueError("Choose one training mode")
-    fine_tune = ramps or mechanisms
+    fine_tune = ramps or mechanisms or balanced
     if steps < 1 or batch_size < 2:
         raise ValueError("Need at least one step and two shots per batch")
     torch.manual_seed(seed)
@@ -90,6 +95,8 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         config += ('ramps',)
     if mechanisms:
         config += ('mechanisms',)
+    if balanced:
+        config += ('balanced',)
     if resume:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != config:
@@ -103,7 +110,9 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
     for step in range(len(scores), end):
         start = seed + step * batch_size
         stage = step * 4 // steps
-        if mechanisms:
+        if balanced:
+            levels = balanced_batch(start, batch_size)
+        elif mechanisms:
             levels = mechanism_batch(start, batch_size)
         elif ramps:
             levels = ramp_batch(start, batch_size)
