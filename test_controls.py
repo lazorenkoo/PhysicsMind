@@ -440,6 +440,9 @@ def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
     ["shot", "mixed", "validated", "mechanics"],
     ["shot", "mechanics"],
     ["mechanics"],
+    ["shot", "mixed", "validated", "mechanics", "balanced"],
+    ["shot", "balanced"],
+    ["balanced"],
 ])
 def test_network_selection(monkeypatch, tmp_path, names):
     import policy
@@ -461,20 +464,21 @@ def test_network_selection(monkeypatch, tmp_path, names):
     monkeypatch.setattr(game, "draw_status", status)
     game.main()
     assert [call.args[0] for call in propose.call_args_list] == paths + paths[:1]
-    for name in ("validated", "mechanics"):
+    for name in ("validated", "mechanics", "balanced"):
         label = "CNN " + name.title()
         shown = any(label in call.args[2] for call in status.call_args_list)
         assert shown == (name in names)
 
 
-def test_mechanics_single_prediction(monkeypatch, tmp_path):
+@pytest.mark.parametrize("name", ["mechanics", "balanced"])
+def test_single_prediction(monkeypatch, tmp_path, name):
     import policy
     from mechanics import mechanism_level
 
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
-    path = tmp_path / "mechanics_policy.pt"
+    path = tmp_path / f"{name}_policy.pt"
     torch.save(policy.create_policy().state_dict(), path)
     level = mechanism_level(505, "spring")
     monkeypatch.setattr(game, "generate_level", lambda number: level)
@@ -487,3 +491,28 @@ def test_mechanics_single_prediction(monkeypatch, tmp_path):
     game.main()
     propose.assert_called_once()
     assert propose.call_args.args[1] == level
+
+
+def test_switch_back_after_bad_weights(monkeypatch, tmp_path):
+    import policy
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    base = tmp_path / "shot_policy.pt"
+    torch.save(policy.create_policy().state_dict(), base)
+    torch.save({}, tmp_path / "balanced_policy.pt")
+    propose = Mock(return_value=(None, "Invalid placement"))
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    keys = [pygame.K_TAB, pygame.K_a, pygame.K_TAB, pygame.K_a]
+    frames = [[event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    messages = [call.args[2] for call in status.call_args_list]
+    assert any("Cannot load balanced_policy.pt" in text for text in messages)
+    assert "CNN Base" in messages[-1]
+    propose.assert_called_once()
