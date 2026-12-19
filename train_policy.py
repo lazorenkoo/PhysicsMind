@@ -6,17 +6,19 @@ import torch
 from torch.distributions import Normal
 
 from levels import generate_level
-from mechanics import mechanism_level
+from mechanics import follows_slope, mechanism_level
 from physics import simulate
 from policy import create_policy, decode_move, observations, propose_move
 from training_levels import mirror_level, training_level
 
 
-def reward(level, move):
+def reward(level, move, combo=False):
     if move is None:
         return -1.0
     result = simulate(level, move, record=True)
     if result.hit:
+        if combo and result.spring_launches and follows_slope(result.trajectory, level.walls[0]):
+            return 3.0
         return 2.0
     closest = min(dist(point, level.target) for point in result.trajectory)
     return 1 / (1 + closest / 100)
@@ -73,11 +75,18 @@ def balanced_batch(start, size):
     return ramp_batch(start, split) + mechanism_batch(start + split, size - split)
 
 
+def combo_batch(start, size):
+    count = max(1, size // 4)
+    levels = [mechanism_level(start + i, "combo") for i in range(count)]
+    return levels + balanced_batch(start + count, size - count)
+
+
 def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
-                 resume=False, stop_after=None, ramps=False, mechanisms=False, balanced=False):
-    if sum((ramps, mechanisms, balanced)) > 1:
+                 resume=False, stop_after=None, ramps=False, mechanisms=False, balanced=False,
+                 combo=False):
+    if sum((ramps, mechanisms, balanced, combo)) > 1:
         raise ValueError("Choose one training mode")
-    fine_tune = ramps or mechanisms or balanced
+    fine_tune = ramps or mechanisms or balanced or combo
     if steps < 1 or batch_size < 2:
         raise ValueError("Need at least one step and two shots per batch")
     torch.manual_seed(seed)
@@ -97,6 +106,8 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         config += ('mechanisms',)
     if balanced:
         config += ('balanced',)
+    if combo:
+        config += ('combo',)
     if resume:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != config:
@@ -110,7 +121,9 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
     for step in range(len(scores), end):
         start = seed + step * batch_size
         stage = step * 4 // steps
-        if balanced:
+        if combo:
+            levels = combo_batch(start, batch_size)
+        elif balanced:
             levels = balanced_batch(start, batch_size)
         elif mechanisms:
             levels = mechanism_batch(start, batch_size)
@@ -123,7 +136,9 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         distribution = Normal(means, noise * 0.4 if fine_tune else noise)
         actions = distribution.sample()
         moves = [decode_move(level, a) for level, a in zip(levels, actions.tolist())]
-        rewards = torch.tensor([reward(level, m) for level, m in zip(levels, moves)])
+        combo_count = max(1, batch_size // 4) if combo else 0
+        rewards = torch.tensor([reward(level, moves[i], i < combo_count)
+                                for i, level in enumerate(levels)])
         advantage = rewards - rewards.mean()
         loss = -(distribution.log_prob(actions).sum(dim=1) * advantage).mean()
         optimizer.zero_grad()
@@ -131,7 +146,7 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         torch.nn.utils.clip_grad_norm_(policy.parameters(), 1.0)
         optimizer.step()
         scores.append(rewards.mean().item())
-        hits.append(int((rewards == 2).sum()))
+        hits.append(int((rewards >= 2).sum()))
         if checkpoint and ((step + 1) % 10 == 0 or step + 1 == end):
             torch.save({
                 "config": config,

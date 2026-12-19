@@ -148,3 +148,17 @@ def test_combo_metrics():
     assert propose.call_count == 2
     assert counts == dict(total=2, invalid=1, hits=1, used_both=1, both_hits=1,
                           lost_without_slope=1, lost_without_spring=1, required_both=1)
+
+
+def test_combo_batch_and_bonus():
+    from train_policy import balanced_batch, combo_batch, reward
+
+    with patch("mechanics.simulate", wraps=simulate) as check:
+        level = mechanism_level(32, "combo")
+    move = check.call_args.args[1]
+    levels = combo_batch(32, 8)
+    assert levels[:2] == [level, mechanism_level(33, "combo")]
+    assert levels[2:] == balanced_batch(34, 6)
+    assert reward(level, move) == 2
+    assert reward(level, move, combo=True) == 3
+    assert reward(level, None, combo=True) == -1
