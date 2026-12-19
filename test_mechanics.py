@@ -31,3 +31,14 @@ def test_mechanism_counts(surface):
     with patch("mechanics_benchmark.propose_move", side_effect=[move, None]):
         stats = measure(None, [level, level])
     assert stats == dict(total=2, invalid=1, hits=1, used=1, used_hits=1, lost_without=1)
+
+
+def test_mechanism_batch():
+    from levels import generate_level
+    from train_policy import mechanism_batch
+    from training_levels import training_level
+
+    levels = mechanism_batch(500, 5)
+    assert levels == [generate_level(500), training_level(501, 0),
+                      mechanism_level(502, "spring"), mechanism_level(503, "soft"),
+                      generate_level(504)]

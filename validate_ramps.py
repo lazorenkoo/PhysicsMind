@@ -8,11 +8,12 @@ from policy_benchmark import ramp_levels
 from train_policy import evaluate_policy, train_policy
 
 
-def select_policy(policy, validation, output, steps=180, interval=20):
+def select_policy(policy, validation, output, steps=180, interval=20, mechanisms=False):
     if steps < 1 or interval < 1 or not validation:
         raise ValueError("Expected positive steps, interval and validation levels")
     if output.exists():
         raise FileExistsError(output)
+    seed = 2000000 if mechanisms else 300000
     best = evaluate_policy(policy, validation)
     best_step = 0
     torch.save(policy.state_dict(), output)
@@ -20,7 +21,8 @@ def select_policy(policy, validation, output, steps=180, interval=20):
     with TemporaryDirectory() as folder:
         checkpoint = Path(folder) / "progress.pt"
         for start in range(0, steps, interval):
-            scores = train_policy(policy, steps=steps, seed=300000, ramps=True,
+            scores = train_policy(policy, steps=steps, seed=seed,
+                                  ramps=not mechanisms, mechanisms=mechanisms,
                                   checkpoint=checkpoint, resume=start > 0, stop_after=interval)
             hits = evaluate_policy(policy, validation)
             print("Step", len(scores), "validation hits", hits)
