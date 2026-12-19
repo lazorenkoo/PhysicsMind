@@ -53,3 +53,31 @@ def test_benchmark_sets():
     assert all(len(levels) == 4 for levels in groups.values())
     assert groups["spring"][0] == mechanism_level(2200012, "spring")
     assert groups["soft"][0] == mechanism_level(2200016, "soft")
+
+
+@pytest.mark.parametrize("surface, expected", [
+    ("spring", "Spring x1"),
+    ("soft", "Along slope"),
+])
+def test_report_tracks_motion(surface, expected):
+    from game import shot_report
+
+    with patch("mechanics.simulate", wraps=simulate) as check:
+        level = mechanism_level(32, surface)
+    move = check.call_args.args[1]
+    result = simulate(level, move, record=True)
+    text = shot_report("CNN Mechanics", level, move, result)
+    assert expected in text
+    before = replace(result, hit=False, trajectory=[level.ball], spring_launches=0)
+    assert expected not in shot_report("CNN Mechanics", level, move, before)
+
+
+def test_horizontal_contact_is_not_a_slope():
+    from game import shot_report
+    from physics import Level, Platform, Result, Wall
+
+    level = Level(walls=(Wall((0, 100), (300, 100), "soft"),))
+    result = Result(False, [(x, 120) for x in range(100)])
+    assert follows_slope(result.trajectory, level.walls[0])
+    text = shot_report("CNN", level, Platform(120, 150, -15), result)
+    assert "Along slope" not in text

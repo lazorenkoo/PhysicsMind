@@ -8,6 +8,7 @@ from editor import adjust_wall, GRID_STEP, grid_drag, snap
 from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level, load_level
 from levels import generate_level, match_levels
 from match import Match, play_round
+from mechanics import follows_slope
 from replay import save_round
 from trajectory import predict_path
 from physics import (
@@ -321,6 +322,14 @@ def shot_report(name, level, move, result):
     limit = level.target_radius - BALL_RADIUS
     position = f"X {move.x:.0f} Y {move.y:.0f}   {move.angle:.1f} deg"
     outcome = "Hit" if result.hit else "Miss"
+    if result.spring_launches:
+        outcome += f"   Spring x{result.spring_launches}"
+    for wall in level.segments():
+        if wall.start[1] == wall.end[1] or wall.start[0] == wall.end[0]:
+            continue
+        if follows_slope(result.trajectory, wall):
+            outcome += "   Along slope"
+            break
     return f"{name}   {position}   {outcome}   Center {closest:.1f}px   Limit {limit:.1f}px"
 
 
