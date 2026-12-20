@@ -33,7 +33,8 @@ def mechanism_level(seed, surface, slope_material=None):
     if surface not in ("spring", "soft", "combo"):
         raise ValueError("Unknown mechanism")
     rng = Random(seed)
-    for _ in range(60):
+    attempts = 180 if slope_material else 60
+    for _ in range(attempts):
         x = rng.randint(100, 160)
         move = Platform(x, rng.randint(100, 190), -rng.randint(10, 23))
         empty = Level(ball=(x, rng.randint(450, 550)), walls=(), target=(-100, -100))

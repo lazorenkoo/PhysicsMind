@@ -239,3 +239,31 @@ def test_varied_mode_conflict():
 
     with pytest.raises(ValueError, match="training mode"):
         train_policy(None, combo=True, varied=True)
+
+
+def test_surface_groups_use_each_seed_once():
+    from compare_varied import surface_groups
+    from training_levels import mirror_level
+
+    groups = surface_groups(4310000, 3)
+    assert len(groups) == 3
+    for index, material in enumerate(("soft", "ice", "rough")):
+        seed = 4310000 + index * 3
+        levels = groups["varied " + material]
+        assert levels == [mechanism_level(seed, "combo", material),
+                          mirror_level(mechanism_level(seed + 1, "combo", material)),
+                          mechanism_level(seed + 2, "combo", material)]
+
+
+def test_surface_comparison_totals(capsys):
+    from compare_varied import compare
+
+    with patch("compare_varied.paired_counts", side_effect=[[1, 2, 0, 1], [1, 0, 1, 2]]):
+        total = compare(None, None, {"a": [], "b": []}, "Combined")
+    assert total == [2, 2, 1, 3]
+    assert "Combined levels 8 Combo 4 Varied 5" in capsys.readouterr().out
+
+
+def test_rough_slope_retry():
+    level = mechanism_level(4311093, "combo", "rough")
+    assert level.walls[0].surface == "rough"
