@@ -223,3 +223,19 @@ def test_varied_sets():
         assert all(level.ball[0] > level.target[0] for level in left)
     with pytest.raises(ValueError):
         varied_sets(4000000, 0)
+
+
+def test_varied_training_mix():
+    from train_policy import combo_batch, varied_batch
+
+    levels = varied_batch(4100000, 17)
+    assert [level.walls[0].surface for level in levels[:8]] == [
+        "rough", "ice", "rough", "soft", "rough", "ice", "rough", "soft"]
+    assert levels[8:] == combo_batch(4100008, 9)
+
+
+def test_varied_mode_conflict():
+    from train_policy import train_policy
+
+    with pytest.raises(ValueError, match="training mode"):
+        train_policy(None, combo=True, varied=True)

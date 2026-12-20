@@ -9,8 +9,8 @@ from train_policy import evaluate_policy, train_policy
 
 
 def select_policy(policy, validation, output, steps=180, interval=20,
-                  mechanisms=False, balanced=False, combo=False):
-    if sum((mechanisms, balanced, combo)) > 1:
+                  mechanisms=False, balanced=False, combo=False, varied=False):
+    if sum((mechanisms, balanced, combo, varied)) > 1:
         raise ValueError("Choose one validation mode")
     if steps < 1 or interval < 1 or not validation:
         raise ValueError("Expected positive steps, interval and validation levels")
@@ -21,6 +21,8 @@ def select_policy(policy, validation, output, steps=180, interval=20,
         seed = 2400000
     if combo:
         seed = 3100000
+    if varied:
+        seed = 4100000
     best = evaluate_policy(policy, validation)
     best_step = 0
     torch.save(policy.state_dict(), output)
@@ -29,8 +31,9 @@ def select_policy(policy, validation, output, steps=180, interval=20,
         checkpoint = Path(folder) / "progress.pt"
         for start in range(0, steps, interval):
             scores = train_policy(policy, steps=steps, seed=seed,
-                                  ramps=not (mechanisms or balanced or combo),
+                                  ramps=not (mechanisms or balanced or combo or varied),
                                   mechanisms=mechanisms, balanced=balanced, combo=combo,
+                                  varied=varied,
                                   checkpoint=checkpoint, resume=start > 0, stop_after=interval)
             hits = evaluate_policy(policy, validation)
             print("Step", len(scores), "validation hits", hits)

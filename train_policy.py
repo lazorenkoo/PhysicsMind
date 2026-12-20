@@ -81,12 +81,20 @@ def combo_batch(start, size):
     return levels + balanced_batch(start + count, size - count)
 
 
+def varied_batch(start, size):
+    count = size // 2
+    surfaces = ("rough", "ice", "rough", "soft")
+    levels = [mechanism_level(start + i, "combo", surfaces[i % 4])
+              for i in range(count)]
+    return levels + combo_batch(start + count, size - count)
+
+
 def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
                  resume=False, stop_after=None, ramps=False, mechanisms=False, balanced=False,
-                 combo=False):
-    if sum((ramps, mechanisms, balanced, combo)) > 1:
+                 combo=False, varied=False):
+    if sum((ramps, mechanisms, balanced, combo, varied)) > 1:
         raise ValueError("Choose one training mode")
-    fine_tune = ramps or mechanisms or balanced or combo
+    fine_tune = ramps or mechanisms or balanced or combo or varied
     if steps < 1 or batch_size < 2:
         raise ValueError("Need at least one step and two shots per batch")
     torch.manual_seed(seed)
@@ -108,6 +116,8 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         config += ('balanced',)
     if combo:
         config += ('combo',)
+    if varied:
+        config += ('varied',)
     if resume:
         state = torch.load(checkpoint, map_location="cpu", weights_only=True)
         if state["config"] != config:
@@ -121,7 +131,9 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
     for step in range(len(scores), end):
         start = seed + step * batch_size
         stage = step * 4 // steps
-        if combo:
+        if varied:
+            levels = varied_batch(start, batch_size)
+        elif combo:
             levels = combo_batch(start, batch_size)
         elif balanced:
             levels = balanced_batch(start, batch_size)
@@ -137,6 +149,9 @@ def train_policy(policy, steps=120, batch_size=32, seed=42, checkpoint=None,
         actions = distribution.sample()
         moves = [decode_move(level, a) for level, a in zip(levels, actions.tolist())]
         combo_count = max(1, batch_size // 4) if combo else 0
+        if varied:
+            count = batch_size // 2
+            combo_count = count + max(1, (batch_size - count) // 4)
         rewards = torch.tensor([reward(level, moves[i], i < combo_count)
                                 for i, level in enumerate(levels)])
         advantage = rewards - rewards.mean()
