@@ -786,7 +786,9 @@ def main():
         elif model_move is not None and report and frame == last:
             message = report + "   R reset"
         else:
-            title = f"Combo {combo_number}" if combo and not edited else f"Level {number}"
+            title = f"Combo {combo_number}" if combo else f"Level {number}"
+            if edited:
+                title = "Custom level"
             message = f"{title}    {message}    N next    J combo    E edit"
         if editing:
             for item in level.segments():

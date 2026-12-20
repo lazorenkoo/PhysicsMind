@@ -573,3 +573,49 @@ def test_combo_shortcut(monkeypatch, tmp_path):
     assert "Combo 1" in messages[0]
     assert "Combo 2" in messages[6]
     assert "Level 2" in messages[7]
+
+
+@pytest.mark.parametrize("library", [False, True])
+def test_combo_draft(monkeypatch, tmp_path, library):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    original = game.mechanism_level(3400000, "combo")
+    spring = original.walls[1]
+    x, y = spring.start
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (x + 30, game.HEIGHT - y))
+
+    def key(code, mod=0):
+        return pygame.event.Event(pygame.KEYDOWN, key=code, mod=mod)
+
+    events = [
+        key(pygame.K_j), key(pygame.K_e),
+        pygame.event.Event(pygame.MOUSEWHEEL, y=1),
+        key(pygame.K_s), key(pygame.K_e),
+        key(pygame.K_e), key(pygame.K_z, pygame.KMOD_CTRL), key(pygame.K_e),
+        key(pygame.K_n), key(pygame.K_e),
+    ]
+    if library:
+        events.extend([key(pygame.K_F2), key(pygame.K_RETURN)])
+    else:
+        events.append(key(pygame.K_l))
+    events.extend([key(pygame.K_e), pygame.event.Event(pygame.QUIT)])
+    frames = [[event] for event in events]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+
+    path, = (tmp_path / "custom_levels").glob("*.json")
+    saved, platform = game.load_level(path)
+    assert saved.walls[1].spring_height == spring.spring_height + 20
+    assert saved.walls[0] == original.walls[0]
+    assert draw.call_args_list[4].args[1] == saved
+    assert draw.call_args_list[7].args[1] == original
+    assert draw.call_args.args[1:3] == (saved, platform)
+    messages = [call.args[2] for call in status.call_args_list]
+    assert messages[4].startswith("Custom level")
+    assert messages[7].startswith("Combo 1")
+    assert messages[-1].startswith("Custom level")
