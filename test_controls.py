@@ -546,3 +546,30 @@ def test_combo_reset_keeps_network(monkeypatch, tmp_path):
     assert propose.call_count == 2
     for call in propose.call_args_list:
         assert call.args == (combo, level)
+
+
+def test_combo_shortcut(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    keys = [pygame.K_j, pygame.K_SPACE, pygame.K_r, pygame.K_e,
+            pygame.K_j, pygame.K_e, pygame.K_j, pygame.K_n]
+    frames = [[pygame.event.Event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([pygame.event.Event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    scenes = [call.args[1] for call in draw.call_args_list]
+    first = game.mechanism_level(3400000, "combo")
+    assert scenes[:6] == [first] * 6
+    assert scenes[6] == game.mechanism_level(3400001, "combo")
+    assert scenes[7] == game.generate_level(2)
+    assert draw.call_args_list[1].args[4]
+    assert not draw.call_args_list[2].args[4]
+    messages = [call.args[2] for call in status.call_args_list]
+    assert "Combo 1" in messages[0]
+    assert "Combo 2" in messages[6]
+    assert "Level 2" in messages[7]

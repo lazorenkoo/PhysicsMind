@@ -8,7 +8,7 @@ from editor import adjust_wall, GRID_STEP, grid_drag, snap
 from editor import add_spring, duplicate_wall, edit_wall, wall_drag, fit_platform, move_object, pick_object, save_level, load_level
 from levels import generate_level, match_levels
 from match import Match, play_round
-from mechanics import follows_slope
+from mechanics import follows_slope, mechanism_level
 from replay import save_round
 from trajectory import predict_path
 from physics import (
@@ -339,6 +339,8 @@ def main():
     pygame.display.set_caption("PhysicsMind")
     clock = pygame.time.Clock()
     number = 1
+    combo_number = 0
+    combo = False
     level = Level()
     platform = Platform(150, 160, -15)
 
@@ -657,13 +659,23 @@ def main():
                             save_status = "Saved"
                         except OSError:
                             save_status = "Save failed, press S to retry"
-                if event.key == pygame.K_n:
+                if event.key in (pygame.K_n, pygame.K_j):
+                    if event.key == pygame.K_j:
+                        combo_number += 1
+                        try:
+                            level = mechanism_level(3399999 + combo_number, "combo")
+                        except RuntimeError:
+                            warning = "Cannot generate combo. Press J to try another."
+                            continue
+                        combo = True
+                    else:
+                        number += 1
+                        level = generate_level(number)
+                        combo = False
                     scores = None
                     edited = False
                     selected = None
                     history.clear()
-                    number += 1
-                    level = generate_level(number)
                     platform = Platform(level.ball[0], 160, -15)
                     dragging = False
                     result = None
@@ -774,7 +786,8 @@ def main():
         elif model_move is not None and report and frame == last:
             message = report + "   R reset"
         else:
-            message = f"Level {number}    {message}    N next    E edit"
+            title = f"Combo {combo_number}" if combo and not edited else f"Level {number}"
+            message = f"{title}    {message}    N next    J combo    E edit"
         if editing:
             for item in level.segments():
                 for point in (item.start, item.end):
