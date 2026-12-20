@@ -353,6 +353,7 @@ def main():
         weights.with_name("validated_policy.pt"): "CNN Validated",
         weights.with_name("mechanics_policy.pt"): "CNN Mechanics",
         weights.with_name("balanced_policy.pt"): "CNN Balanced",
+        weights.with_name("combo_policy.pt"): "CNN Combo",
     }
     available = [path for path in networks if path.is_file()]
     policy_path = available[0] if available else next(iter(networks))

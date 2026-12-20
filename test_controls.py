@@ -443,6 +443,9 @@ def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
     ["shot", "mixed", "validated", "mechanics", "balanced"],
     ["shot", "balanced"],
     ["balanced"],
+    ["shot", "mixed", "validated", "mechanics", "balanced", "combo"],
+    ["shot", "combo"],
+    ["combo"],
 ])
 def test_network_selection(monkeypatch, tmp_path, names):
     import policy
@@ -464,13 +467,13 @@ def test_network_selection(monkeypatch, tmp_path, names):
     monkeypatch.setattr(game, "draw_status", status)
     game.main()
     assert [call.args[0] for call in propose.call_args_list] == paths + paths[:1]
-    for name in ("validated", "mechanics", "balanced"):
+    for name in ("validated", "mechanics", "balanced", "combo"):
         label = "CNN " + name.title()
         shown = any(label in call.args[2] for call in status.call_args_list)
         assert shown == (name in names)
 
 
-@pytest.mark.parametrize("name", ["mechanics", "balanced"])
+@pytest.mark.parametrize("name", ["mechanics", "balanced", "combo"])
 def test_single_prediction(monkeypatch, tmp_path, name):
     import policy
     from mechanics import mechanism_level
@@ -480,7 +483,7 @@ def test_single_prediction(monkeypatch, tmp_path, name):
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
     path = tmp_path / f"{name}_policy.pt"
     torch.save(policy.create_policy().state_dict(), path)
-    level = mechanism_level(505, "spring")
+    level = mechanism_level(505, "combo" if name == "combo" else "spring")
     monkeypatch.setattr(game, "generate_level", lambda number: level)
     propose = Mock(wraps=policy.propose_move)
     monkeypatch.setattr(policy, "propose_move", propose)
@@ -516,3 +519,30 @@ def test_switch_back_after_bad_weights(monkeypatch, tmp_path):
     assert any("Cannot load balanced_policy.pt" in text for text in messages)
     assert "CNN Base" in messages[-1]
     propose.assert_called_once()
+
+
+def test_combo_reset_keeps_network(monkeypatch, tmp_path):
+    import policy
+    from mechanics import mechanism_level
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    (tmp_path / "shot_policy.pt").touch()
+    combo = tmp_path / "combo_policy.pt"
+    combo.touch()
+    load = Mock(return_value=combo)
+    monkeypatch.setattr(policy, "load_policy", load)
+    level = mechanism_level(505, "combo")
+    monkeypatch.setattr(game, "generate_level", lambda number: level)
+    propose = Mock(return_value=(Platform(level.ball[0], 160, -15), ""))
+    monkeypatch.setattr(policy, "propose_move", propose)
+    keys = [pygame.K_n, pygame.K_TAB, pygame.K_a, pygame.K_r, pygame.K_a]
+    frames = [[pygame.event.Event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([pygame.event.Event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    game.main()
+    load.assert_called_once_with(combo)
+    assert propose.call_count == 2
+    for call in propose.call_args_list:
+        assert call.args == (combo, level)
