@@ -206,3 +206,20 @@ def test_invalid_combo_surface():
         mechanism_level(1, "combo", "spring")
     with pytest.raises(ValueError):
         mechanism_level(1, "soft", "ice")
+
+
+def test_varied_sets():
+    from training_levels import mirror_level
+    from varied_benchmark import varied_sets
+
+    groups = varied_sets(4000000, 2)
+    assert len(groups) == 6
+    for i, material in enumerate(("soft", "ice", "rough")):
+        right = groups[material + " right"]
+        left = groups[material + " left"]
+        assert len(right) == 2
+        assert right[0] == mechanism_level(4000000 + i * 2, "combo", material)
+        assert left == [mirror_level(level) for level in right]
+        assert all(level.ball[0] > level.target[0] for level in left)
+    with pytest.raises(ValueError):
+        varied_sets(4000000, 0)
