@@ -582,21 +582,26 @@ def test_combo_shortcut(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("library", [False, True])
-def test_combo_draft(monkeypatch, tmp_path, library):
+@pytest.mark.parametrize("index, material", [(0, None), (1, "soft"), (2, "ice"), (3, "rough")])
+def test_combo_draft(monkeypatch, tmp_path, library, index, material):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
-    original = game.mechanism_level(3400000, "combo")
-    spring = original.walls[1]
-    x, y = spring.start
-    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (x + 30, game.HEIGHT - y))
+    seed = 4399999 + index if material else 3400000
+    original = game.mechanism_level(seed, "combo", material)
+    wall = original.walls[0 if material else 1]
+    x = (wall.start[0] + wall.end[0]) // 2
+    y = (wall.start[1] + wall.end[1]) // 2
+    monkeypatch.setattr(pygame.mouse, "get_pos", lambda: (x, game.HEIGHT - y))
 
     def key(code, mod=0):
         return pygame.event.Event(pygame.KEYDOWN, key=code, mod=mod)
 
-    events = [
-        key(pygame.K_j), key(pygame.K_e),
-        pygame.event.Event(pygame.MOUSEWHEEL, y=1),
+    events = [key(pygame.K_j, pygame.KMOD_SHIFT) for _ in range(index)]
+    if not material:
+        events.append(key(pygame.K_j))
+    events += [
+        key(pygame.K_e), pygame.event.Event(pygame.MOUSEWHEEL, y=1),
         key(pygame.K_s), key(pygame.K_e),
         key(pygame.K_e), key(pygame.K_z, pygame.KMOD_CTRL), key(pygame.K_e),
         key(pygame.K_n), key(pygame.K_e),
@@ -616,14 +621,21 @@ def test_combo_draft(monkeypatch, tmp_path, library):
 
     path, = (tmp_path / "custom_levels").glob("*.json")
     saved, platform = game.load_level(path)
-    assert saved.walls[1].spring_height == spring.spring_height + 20
-    assert saved.walls[0] == original.walls[0]
-    assert draw.call_args_list[4].args[1] == saved
-    assert draw.call_args_list[7].args[1] == original
+    if material:
+        assert saved.walls[0].surface == material
+        assert saved.walls[0].width == wall.width + 2
+        assert saved.walls[1] == original.walls[1]
+    else:
+        assert saved.walls[1].spring_height == wall.spring_height + 20
+        assert saved.walls[0] == original.walls[0]
+    offset = max(0, index - 1)
+    assert draw.call_args_list[4 + offset].args[1] == saved
+    assert draw.call_args_list[7 + offset].args[1] == original
     assert draw.call_args.args[1:3] == (saved, platform)
     messages = [call.args[2] for call in status.call_args_list]
-    assert messages[4].startswith("Custom level")
-    assert messages[7].startswith("Combo 1")
+    title = f"{material.title()} slope {index}" if material else "Combo 1"
+    assert messages[4 + offset].startswith("Custom level")
+    assert messages[7 + offset].startswith(title)
     assert messages[-1].startswith("Custom level")
 
 
@@ -690,3 +702,28 @@ def test_varied_shortcut(monkeypatch, tmp_path):
     assert scenes[8] == game.mechanism_level(3400001, "combo")
     assert scenes[10] == game.generate_level(2)
     assert messages[10].startswith("Level 2")
+
+
+def test_slope_controls_fit(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    for name in ("model.pt", "validated_policy.pt", "varied_policy.pt"):
+        (tmp_path / name).touch()
+    event = pygame.event.Event
+    slope = event(pygame.KEYDOWN, key=pygame.K_j, mod=pygame.KMOD_SHIFT)
+    frames = [[], [slope], [slope], [slope], [event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = game.draw_status
+
+    def check_status(screen, font, message):
+        wrapped = Mock(wraps=font)
+        draw(screen, wrapped, message)
+        lines = [call.args[0] for call in wrapped.render.call_args_list]
+        assert len(lines) <= 2
+        assert all(font.size(line)[0] <= game.WIDTH - 32 for line in lines)
+        assert " ".join(" ".join(lines).split()) == " ".join(message.split())
+        assert "Shift+J" in message and "E edit" in message
+
+    monkeypatch.setattr(game, "draw_status", check_status)
+    game.main()
