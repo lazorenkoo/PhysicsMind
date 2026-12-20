@@ -18,7 +18,18 @@ def follows_slope(path, wall):
     return False
 
 
-def mechanism_level(seed, surface):
+def varied_slope(cx, cy, material, rng):
+    length = rng.randrange(120, 201, 20)
+    drop = rng.randrange(30, 91, 10)
+    width = rng.choice((8, 16, 24))
+    y = cy - BALL_RADIUS - width // 2 + round(30 * drop / length)
+    return Wall((cx-30, y), (cx-30+length, y-drop), material, width=width)
+
+
+def mechanism_level(seed, surface, slope_material=None):
+    if slope_material is not None:
+        if surface != "combo" or slope_material not in ("soft", "ice", "rough"):
+            raise ValueError("Expected a supported combo slope")
     if surface not in ("spring", "soft", "combo"):
         raise ValueError("Unknown mechanism")
     rng = Random(seed)
@@ -35,6 +46,8 @@ def mechanism_level(seed, surface):
         if surface == "spring":
             wall = Wall((cx-30, cy-20), (cx+30, cy-20), surface,
                         spring_height=rng.randrange(100, 240, 20))
+        elif slope_material is not None:
+            wall = varied_slope(cx, cy, slope_material, rng)
         else:
             wall = Wall((cx-30, cy-10), (cx+120, cy-70), "soft")
         level = replace(empty, walls=(wall,))

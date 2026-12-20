@@ -180,3 +180,29 @@ def test_combo_report_labels(capsys):
 
     report("combo", [2, 4, 1, 3], "Balanced", "Combo")
     assert "combo levels 10 Balanced 4 Combo 7 wins 4 losses 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("material", ["soft", "ice", "rough"])
+def test_varied_combo(material):
+    shapes = set()
+    for seed in range(6):
+        with patch("mechanics.simulate", wraps=simulate) as check:
+            level = mechanism_level(seed, "combo", material)
+        move = check.call_args.args[1]
+        slope, spring = level.walls
+        assert slope.surface == material
+        shapes.add((slope.end[0] - slope.start[0], slope.start[1] - slope.end[1]))
+        result = simulate(level, move, record=True)
+        assert result.hit and result.spring_launches
+        assert follows_slope(result.trajectory, slope)
+        for wall in (slope, spring):
+            assert not simulate(replace(level, walls=(wall,)), move).hit
+        assert level == mechanism_level(seed, "combo", material)
+    assert len(shapes) > 1
+
+
+def test_invalid_combo_surface():
+    with pytest.raises(ValueError):
+        mechanism_level(1, "combo", "spring")
+    with pytest.raises(ValueError):
+        mechanism_level(1, "soft", "ice")
