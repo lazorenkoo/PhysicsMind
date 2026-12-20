@@ -340,7 +340,8 @@ def main():
     clock = pygame.time.Clock()
     number = 1
     combo_number = 0
-    combo = False
+    varied_number = 0
+    level_title = "Level 1"
     level = Level()
     platform = Platform(150, 160, -15)
 
@@ -662,17 +663,29 @@ def main():
                             save_status = "Save failed, press S to retry"
                 if event.key in (pygame.K_n, pygame.K_j):
                     if event.key == pygame.K_j:
-                        combo_number += 1
+                        if getattr(event, "mod", 0) & pygame.KMOD_SHIFT:
+                            surfaces = ("soft", "ice", "rough")
+                            material = surfaces[varied_number % len(surfaces)]
+                            seed = 4400000 + varied_number
+                            varied_number += 1
+                            next_title = f"{material.title()} slope {varied_number}"
+                            shortcut = "Shift+J"
+                        else:
+                            material = None
+                            seed = 3400000 + combo_number
+                            combo_number += 1
+                            next_title = f"Combo {combo_number}"
+                            shortcut = "J"
                         try:
-                            level = mechanism_level(3399999 + combo_number, "combo")
+                            level = mechanism_level(seed, "combo", material)
                         except RuntimeError:
-                            warning = "Cannot generate combo. Press J to try another."
+                            warning = f"Cannot generate combo. Press {shortcut} to try another."
                             continue
-                        combo = True
+                        level_title = next_title
                     else:
                         number += 1
                         level = generate_level(number)
-                        combo = False
+                        level_title = f"Level {number}"
                     scores = None
                     edited = False
                     selected = None
@@ -787,10 +800,8 @@ def main():
         elif model_move is not None and report and frame == last:
             message = report + "   R reset"
         else:
-            title = f"Combo {combo_number}" if combo else f"Level {number}"
-            if edited:
-                title = "Custom level"
-            message = f"{title}    {message}    N next    J combo    E edit"
+            title = "Custom level" if edited else level_title
+            message = f"{title}    {message}    N next   J combo   Shift+J slopes   E edit"
         if editing:
             for item in level.segments():
                 for point in (item.start, item.end):

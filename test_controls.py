@@ -657,3 +657,36 @@ def test_varied_shot_report(monkeypatch, tmp_path, material):
     message = status.call_args.args[2]
     assert "CNN Varied" in message and "Hit" in message
     assert "Spring x1" in message and "Along slope" in message
+
+
+def test_varied_shortcut(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    event = pygame.event.Event
+    varied = event(pygame.KEYDOWN, key=pygame.K_j, mod=pygame.KMOD_SHIFT)
+    combo = event(pygame.KEYDOWN, key=pygame.K_j)
+    edit = event(pygame.KEYDOWN, key=pygame.K_e)
+    reset = event(pygame.KEYDOWN, key=pygame.K_r)
+    standard = event(pygame.KEYDOWN, key=pygame.K_n)
+    keys = [varied, reset, combo, varied, edit, varied, edit, varied, combo, varied, standard]
+    frames = [[key] for key in keys] + [[event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+
+    scenes = [call.args[1] for call in draw.call_args_list]
+    messages = [call.args[2] for call in status.call_args_list]
+    for i, frame in enumerate((0, 3, 7, 9)):
+        material = ("soft", "ice", "rough", "soft")[i]
+        assert scenes[frame] == game.mechanism_level(4400000 + i, "combo", material)
+        assert messages[frame].startswith(f"{material.title()} slope {i+1}")
+    assert scenes[1] == scenes[0]
+    assert scenes[5] == scenes[3]
+    assert scenes[2] == game.mechanism_level(3400000, "combo")
+    assert scenes[8] == game.mechanism_level(3400001, "combo")
+    assert scenes[10] == game.generate_level(2)
+    assert messages[10].startswith("Level 2")
