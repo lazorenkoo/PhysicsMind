@@ -446,6 +446,9 @@ def test_invalid_weights_allow_manual_play(monkeypatch, tmp_path, broken):
     ["shot", "mixed", "validated", "mechanics", "balanced", "combo"],
     ["shot", "combo"],
     ["combo"],
+    ["shot", "mixed", "validated", "mechanics", "balanced", "combo", "varied"],
+    ["shot", "varied"],
+    ["varied"],
 ])
 def test_network_selection(monkeypatch, tmp_path, names):
     import policy
@@ -467,13 +470,13 @@ def test_network_selection(monkeypatch, tmp_path, names):
     monkeypatch.setattr(game, "draw_status", status)
     game.main()
     assert [call.args[0] for call in propose.call_args_list] == paths + paths[:1]
-    for name in ("validated", "mechanics", "balanced", "combo"):
+    for name in ("validated", "mechanics", "balanced", "combo", "varied"):
         label = "CNN " + name.title()
         shown = any(label in call.args[2] for call in status.call_args_list)
         assert shown == (name in names)
 
 
-@pytest.mark.parametrize("name", ["mechanics", "balanced", "combo"])
+@pytest.mark.parametrize("name", ["mechanics", "balanced", "combo", "varied"])
 def test_single_prediction(monkeypatch, tmp_path, name):
     import policy
     from mechanics import mechanism_level
@@ -483,7 +486,10 @@ def test_single_prediction(monkeypatch, tmp_path, name):
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
     path = tmp_path / f"{name}_policy.pt"
     torch.save(policy.create_policy().state_dict(), path)
-    level = mechanism_level(505, "combo" if name == "combo" else "spring")
+    if name == "varied":
+        level = mechanism_level(505, "combo", "ice")
+    else:
+        level = mechanism_level(505, "combo" if name == "combo" else "spring")
     monkeypatch.setattr(game, "generate_level", lambda number: level)
     propose = Mock(wraps=policy.propose_move)
     monkeypatch.setattr(policy, "propose_move", propose)
@@ -619,3 +625,35 @@ def test_combo_draft(monkeypatch, tmp_path, library):
     assert messages[4].startswith("Custom level")
     assert messages[7].startswith("Combo 1")
     assert messages[-1].startswith("Custom level")
+
+
+@pytest.mark.parametrize("material", ["ice", "rough", "soft"])
+def test_varied_shot_report(monkeypatch, tmp_path, material):
+    from unittest.mock import patch
+    import policy
+    from physics import simulate
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    path = tmp_path / "varied_policy.pt"
+    path.touch()
+    with patch("mechanics.simulate", wraps=simulate) as check:
+        level = game.mechanism_level(4400000, "combo", material)
+    move = check.call_args.args[1]
+    monkeypatch.setattr(game, "generate_level", lambda number: level)
+    monkeypatch.setattr(policy, "load_policy", lambda file: file)
+    propose = Mock(return_value=(move, ""))
+    monkeypatch.setattr(policy, "propose_move", propose)
+    keys = [pygame.K_n, pygame.K_a]
+    frames = [[pygame.event.Event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.extend([[], [pygame.event.Event(pygame.QUIT)]])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    monkeypatch.setattr(pygame.time, "get_ticks", Mock(side_effect=range(0, 100000, 10000)))
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    propose.assert_called_once_with(path, level, explain=True)
+    message = status.call_args.args[2]
+    assert "CNN Varied" in message and "Hit" in message
+    assert "Spring x1" in message and "Along slope" in message
