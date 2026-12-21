@@ -79,3 +79,25 @@ def test_training_step_preserves_teacher():
     assert all(p.grad is None for p in teacher.parameters())
     assert all(torch.equal(value, original[key]) for key, value in teacher.state_dict().items())
     assert any(not torch.equal(value, original[key]) for key, value in policy.state_dict().items())
+
+
+@pytest.mark.parametrize("scores, expected", [([3, 5, 4], (2, 5)), ([5, 5, 4], (0, 5))])
+def test_example_selection(tmp_path, monkeypatch, scores, expected):
+    import torch
+    import train_examples as training
+
+    teacher = torch.nn.Linear(1, 1, bias=False)
+    teacher.weight.data.zero_()
+    output = tmp_path / "weights.pt"
+    hits = iter(scores)
+    monkeypatch.setattr(training, "evaluate_policy", lambda *args: next(hits))
+
+    def advance(policy, *args):
+        with torch.no_grad():
+            policy.weight.add_(1)
+
+    monkeypatch.setattr(training, "training_step", advance)
+    assert training.train_examples(teacher, [None], output, 3, 2) == expected
+    assert torch.load(output, weights_only=True)["weight"].item() == expected[0]
+    with pytest.raises(FileExistsError):
+        training.train_examples(teacher, [None], output)
