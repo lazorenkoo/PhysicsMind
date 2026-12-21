@@ -1,4 +1,4 @@
-from math import isfinite, cos, radians, sin, tanh
+from math import atanh, isfinite, cos, radians, sin, tanh
 
 import numpy as np
 import torch
@@ -77,6 +77,31 @@ def clear_obstacles(level, move):
     return raised
 
 
+def shot_bounds(level, angle):
+    half = PLATFORM_LENGTH / 2
+    reach = half * cos(radians(angle))
+    bottom = half * abs(sin(radians(angle))) + PLATFORM_RADIUS
+    top = level.ball[1] - BALL_RADIUS - bottom - 1
+    return reach, bottom, top
+
+
+def encode_shot(level, move):
+    if not -60 < move.angle < 60 or placement_error(level, move):
+        raise ValueError("Invalid training platform")
+    reach, bottom, top = shot_bounds(level, move.angle)
+    if not bottom < move.y < top:
+        raise ValueError("Training height outside action range")
+    offset = (move.x - level.ball[0]) / reach
+    if not -1 < offset < 1:
+        raise ValueError("Training offset outside action range")
+    height = 2 * (move.y - bottom) / (top - bottom) - 1
+    tilt = move.angle / 60
+    if level.target[0] < level.ball[0]:
+        offset = -offset
+        tilt = -tilt
+    return atanh(offset), atanh(height), atanh(tilt)
+
+
 def decode_shot(level, action, adjust=True):
     if not all(map(isfinite, action)):
         return None, "Invalid network output"
@@ -85,12 +110,10 @@ def decode_shot(level, action, adjust=True):
         offset = -offset
         tilt = -tilt
     angle = tilt * 60
-    half = PLATFORM_LENGTH / 2
-    margin = half * cos(radians(angle)) + PLATFORM_RADIUS
-    x = level.ball[0] + offset * (margin - PLATFORM_RADIUS)
+    reach, bottom, top = shot_bounds(level, angle)
+    margin = reach + PLATFORM_RADIUS
+    x = level.ball[0] + offset * reach
     x = min(max(x, margin), WIDTH - margin)
-    bottom = half * abs(sin(radians(angle))) + PLATFORM_RADIUS
-    top = level.ball[1] - BALL_RADIUS - bottom - 1
     if top < bottom:
         return None, "Not enough room below ball for this angle"
     y = bottom + (height + 1) * (top - bottom) / 2
