@@ -724,3 +724,41 @@ def test_slope_controls_fit(monkeypatch, tmp_path):
 
     monkeypatch.setattr(game, "draw_status", check_status)
     game.main()
+
+
+@pytest.mark.parametrize("with_varied", [True, False])
+def test_rough_selection(monkeypatch, tmp_path, with_varied):
+    import policy
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    rough = tmp_path / "rough_policy.pt"
+    varied = tmp_path / "varied_policy.pt"
+    rough.touch()
+    if with_varied:
+        varied.touch()
+    load = Mock(return_value=rough)
+    propose = Mock(return_value=(None, "Invalid placement"))
+    monkeypatch.setattr(policy, "load_rough_policy", load)
+    monkeypatch.setattr(policy, "propose_move", propose)
+    event = pygame.event.Event
+    slope = event(pygame.KEYDOWN, key=pygame.K_j, mod=pygame.KMOD_SHIFT)
+    shoot = event(pygame.KEYDOWN, key=pygame.K_a)
+    keys = [event(pygame.KEYDOWN, key=pygame.K_TAB), shoot, slope, slope, slope, shoot]
+    frames = [[key] for key in keys] + [[event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    messages = [call.args[2] for call in status.call_args_list]
+    if with_varied:
+        load.assert_called_once_with(rough, varied)
+        assert propose.call_count == 2
+        assert "Rough auto selected" in messages[0]
+        assert messages[1].startswith("CNN Varied:")
+        assert messages[5].startswith("Rough:")
+    else:
+        load.assert_not_called()
+        propose.assert_not_called()
+        assert "No other network" in messages[0]

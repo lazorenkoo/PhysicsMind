@@ -350,6 +350,8 @@ def main():
     result = None
     weights = Path(__file__).with_name("model.pt")
     has_weights = weights.is_file()
+    rough_path = weights.with_name("rough_policy.pt")
+    varied_path = weights.with_name("varied_policy.pt")
     networks = {
         weights.with_name("shot_policy.pt"): "CNN Base",
         weights.with_name("mixed_policy.pt"): "CNN Mixed",
@@ -357,9 +359,15 @@ def main():
         weights.with_name("mechanics_policy.pt"): "CNN Mechanics",
         weights.with_name("balanced_policy.pt"): "CNN Balanced",
         weights.with_name("combo_policy.pt"): "CNN Combo",
-        weights.with_name("varied_policy.pt"): "CNN Varied",
+        varied_path: "CNN Varied",
+        rough_path: "Rough auto",
     }
-    available = [path for path in networks if path.is_file()]
+
+    def available_networks():
+        return [path for path in networks if path.is_file()
+                and (path != rough_path or varied_path.is_file())]
+
+    available = available_networks()
     policy_path = available[0] if available else next(iter(networks))
     policy_name = networks[policy_path]
     policy = None
@@ -614,7 +622,7 @@ def main():
                     if result is not None:
                         warning = "Press R before switching networks"
                         continue
-                    available = [path for path in networks if path.is_file()]
+                    available = available_networks()
                     if not available or available == [policy_path]:
                         warning = "No other network available"
                         continue
@@ -633,20 +641,29 @@ def main():
                     if not policy_path.is_file():
                         warning = f"Missing {policy_path.name}. Run train_policy.py first."
                         continue
-                    from policy import load_policy, propose_move
+                    if policy_path == rough_path and not varied_path.is_file():
+                        warning = "Rough auto requires varied_policy.pt. Tab to switch."
+                        continue
+                    from policy import load_policy, load_rough_policy, propose_move
                     if policy is None:
                         from pickle import UnpicklingError
                         try:
-                            policy = load_policy(policy_path)
+                            if policy_path == rough_path:
+                                policy = load_rough_policy(rough_path, varied_path)
+                            else:
+                                policy = load_policy(policy_path)
                         except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError, IndexError, KeyError):
                             warning = f"Cannot load {policy_path.name}. Try manual play."
                             continue
                     model_move, reason = propose_move(policy, level, explain=True)
                     shot_name = policy_name
+                    if policy_path == rough_path:
+                        from rough_policy import rough_features
+                        shot_name = "Rough" if rough_features(level) is not None else "CNN Varied"
                     if model_move is not None and reason:
                         shot_name += f' ({reason})'
                     if model_move is None:
-                        warning = f"{policy_name}: {reason}. Space for manual play."
+                        warning = f"{shot_name}: {reason}. Space for manual play."
                         continue
                 if event.key == pygame.K_p:
                     preview = not preview
