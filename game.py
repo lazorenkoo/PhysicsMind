@@ -644,16 +644,15 @@ def main():
                     if policy_path == rough_path and not varied_path.is_file():
                         warning = "Rough auto requires varied_policy.pt. Tab to switch."
                         continue
-                    from policy import load_policy, load_rough_policy, propose_move
+                    from policy import WeightError, load_policy, load_rough_policy, propose_move
                     if policy is None:
-                        from pickle import UnpicklingError
                         try:
                             if policy_path == rough_path:
                                 policy = load_rough_policy(rough_path, varied_path)
                             else:
                                 policy = load_policy(policy_path)
-                        except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError, TypeError, IndexError, KeyError):
-                            warning = f"Cannot load {policy_path.name}. Try manual play."
+                        except WeightError as error:
+                            warning = f"Cannot load {error.filename}. Tab to switch or Space for manual play."
                             continue
                     model_move, reason = propose_move(policy, level, explain=True)
                     shot_name = policy_name

@@ -762,3 +762,30 @@ def test_rough_selection(monkeypatch, tmp_path, with_varied):
         load.assert_not_called()
         propose.assert_not_called()
         assert "No other network" in messages[0]
+
+
+@pytest.mark.parametrize("broken", ["rough_policy.pt", "varied_policy.pt"])
+def test_rough_load_error(monkeypatch, tmp_path, broken):
+    import policy
+    from rough_policy import create_rough_policy
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    torch.save(policy.create_policy().state_dict(), tmp_path / "shot_policy.pt")
+    torch.save(policy.create_policy().state_dict(), tmp_path / "varied_policy.pt")
+    torch.save(create_rough_policy().state_dict(), tmp_path / "rough_policy.pt")
+    (tmp_path / broken).write_bytes(b"")
+    propose = Mock(return_value=(None, "Invalid placement"))
+    monkeypatch.setattr(policy, "propose_move", propose)
+    keys = [pygame.K_TAB, pygame.K_TAB, pygame.K_a, pygame.K_TAB, pygame.K_a]
+    frames = [[pygame.event.Event(pygame.KEYDOWN, key=k)] for k in keys]
+    frames.append([pygame.event.Event(pygame.QUIT)])
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    status = Mock(wraps=game.draw_status)
+    monkeypatch.setattr(game, "draw_status", status)
+    game.main()
+    messages = [call.args[2] for call in status.call_args_list]
+    assert messages[2].startswith(f"Cannot load {broken}. Tab to switch")
+    assert messages[4].startswith("CNN Base:")
+    propose.assert_called_once()

@@ -1,3 +1,5 @@
+from pathlib import Path
+from pickle import UnpicklingError
 from math import atanh, isfinite, cos, radians, sin, tanh
 
 import numpy as np
@@ -165,8 +167,18 @@ def load_rough_policy(path, varied_path):
     return RoughPolicy(specialist, load_policy(varied_path)).eval()
 
 
+class WeightError(ValueError):
+    def __init__(self, path):
+        self.filename = Path(path).name
+        super().__init__(f"Invalid policy weights in {self.filename}")
+
+
 def load_weights(policy, path):
-    policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    try:
+        policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+    except (OSError, RuntimeError, EOFError, UnpicklingError, ValueError,
+            TypeError, IndexError, KeyError) as error:
+        raise WeightError(path) from error
     if not all(torch.isfinite(p).all() for p in policy.parameters()):
-        raise ValueError("Invalid policy weights")
+        raise WeightError(path)
     return policy.eval()
