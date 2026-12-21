@@ -3,15 +3,13 @@ from unittest.mock import patch
 
 import pytest
 
-from mechanics import follows_slope, mechanism_level
+from mechanics import follows_slope, mechanism_example, mechanism_level
 from physics import simulate
 
 
 @pytest.mark.parametrize("surface", ["spring", "soft"])
 def test_reference_shot_needs_wall(surface):
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(32, surface)
-    move = check.call_args.args[1]
+    level, move = mechanism_example(32, surface)
     result = simulate(level, move, record=True)
     assert result.hit
     assert not simulate(replace(level, walls=()), move).hit
@@ -25,9 +23,7 @@ def test_reference_shot_needs_wall(surface):
 @pytest.mark.parametrize("surface", ["spring", "soft"])
 def test_mechanism_counts(surface):
     from mechanics_benchmark import measure
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(47, surface)
-    move = check.call_args.args[1]
+    level, move = mechanism_example(47, surface)
     with patch("mechanics_benchmark.propose_move", side_effect=[move, None]):
         stats = measure(None, [level, level])
     assert stats == dict(total=2, invalid=1, hits=1, used=1, used_hits=1, lost_without=1)
@@ -62,9 +58,7 @@ def test_benchmark_sets():
 def test_report_tracks_motion(surface, expected):
     from game import shot_report
 
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(32, surface)
-    move = check.call_args.args[1]
+    level, move = mechanism_example(32, surface)
     result = simulate(level, move, record=True)
     text = shot_report("CNN Mechanics", level, move, result)
     assert expected in text
@@ -124,9 +118,7 @@ def test_exact_paired_probability():
 
 @pytest.mark.parametrize("seed", [12, 35, 101])
 def test_combo_needs_both_surfaces(seed):
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(seed, "combo")
-    move = check.call_args.args[1]
+    level, move = mechanism_example(seed, "combo")
     slope, spring = level.walls
     assert (slope.surface, spring.surface) == ("soft", "spring")
     result = simulate(level, move, record=True)
@@ -140,9 +132,7 @@ def test_combo_needs_both_surfaces(seed):
 def test_combo_metrics():
     from combo_benchmark import measure_combo
 
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(32, "combo")
-    move = check.call_args.args[1]
+    level, move = mechanism_example(32, "combo")
     with patch("combo_benchmark.propose_move", side_effect=[move, None]) as propose:
         counts = measure_combo(None, [level, level])
     assert propose.call_count == 2
@@ -153,9 +143,7 @@ def test_combo_metrics():
 def test_combo_batch_and_bonus():
     from train_policy import balanced_batch, combo_batch, reward
 
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = mechanism_level(32, "combo")
-    move = check.call_args.args[1]
+    level, move = mechanism_example(32, "combo")
     levels = combo_batch(32, 8)
     assert levels[:2] == [level, mechanism_level(33, "combo")]
     assert levels[2:] == balanced_batch(34, 6)
@@ -186,9 +174,7 @@ def test_combo_report_labels(capsys):
 def test_varied_combo(material):
     shapes = set()
     for seed in range(6):
-        with patch("mechanics.simulate", wraps=simulate) as check:
-            level = mechanism_level(seed, "combo", material)
-        move = check.call_args.args[1]
+        level, move = mechanism_example(seed, "combo", material)
         slope, spring = level.walls
         assert slope.surface == material
         shapes.add((slope.end[0] - slope.start[0], slope.start[1] - slope.end[1]))

@@ -27,6 +27,11 @@ def varied_slope(cx, cy, material, rng):
 
 
 def mechanism_level(seed, surface, slope_material=None):
+    level, _ = mechanism_example(seed, surface, slope_material)
+    return level
+
+
+def mechanism_example(seed, surface, slope_material=None):
     if slope_material is not None:
         if surface != "combo" or slope_material not in ("soft", "ice", "rough"):
             raise ValueError("Expected a supported combo slope")
@@ -58,7 +63,7 @@ def mechanism_level(seed, surface, slope_material=None):
         if surface == "combo":
             combo = add_spring_after_slope(level, move, flight, rng)
             if combo is not None:
-                return combo
+                return combo, move
             continue
         shape = wall.collider()
         targets = [p for p in flight if cx + 90 < p[0] < 760 and 48 < p[1] < 560
@@ -73,7 +78,7 @@ def mechanism_level(seed, surface, slope_material=None):
             continue
         if surface == "soft" and not follows_slope(result.trajectory, wall):
             continue
-        return level
+        return level, move
     raise RuntimeError(f"No {surface} level for seed {seed}")
 
 

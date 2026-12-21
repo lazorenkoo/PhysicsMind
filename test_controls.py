@@ -641,18 +641,15 @@ def test_combo_draft(monkeypatch, tmp_path, library, index, material):
 
 @pytest.mark.parametrize("material", ["ice", "rough", "soft"])
 def test_varied_shot_report(monkeypatch, tmp_path, material):
-    from unittest.mock import patch
     import policy
-    from physics import simulate
+    from mechanics import mechanism_example
 
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
     path = tmp_path / "varied_policy.pt"
     path.touch()
-    with patch("mechanics.simulate", wraps=simulate) as check:
-        level = game.mechanism_level(4400000, "combo", material)
-    move = check.call_args.args[1]
+    level, move = mechanism_example(4400000, "combo", material)
     monkeypatch.setattr(game, "generate_level", lambda number: level)
     monkeypatch.setattr(policy, "load_policy", lambda file: file)
     propose = Mock(return_value=(move, ""))
