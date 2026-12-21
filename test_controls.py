@@ -789,3 +789,47 @@ def test_rough_load_error(monkeypatch, tmp_path, broken):
     assert messages[2].startswith(f"Cannot load {broken}. Tab to switch")
     assert messages[4].startswith("CNN Base:")
     propose.assert_called_once()
+
+
+def test_rough_edit_and_undo(monkeypatch, tmp_path):
+    import policy
+    from rough_policy import create_rough_policy
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    (tmp_path / "rough_policy.pt").touch()
+    (tmp_path / "varied_policy.pt").touch()
+    network = policy.RoughPolicy(create_rough_policy(), policy.create_policy()).eval()
+    calls = []
+    network.specialist.register_forward_hook(lambda *args: calls.append("rough"))
+    network.varied.register_forward_hook(lambda *args: calls.append("varied"))
+    load = Mock(return_value=network)
+    monkeypatch.setattr(policy, "load_rough_policy", load)
+    level = game.mechanism_level(4400002, "combo", "rough")
+    slope = level.walls[0]
+    x = (slope.start[0] + slope.end[0]) // 2
+    y = (slope.start[1] + slope.end[1]) // 2
+
+    def key(code, mod=0):
+        return pygame.event.Event(pygame.KEYDOWN, key=code, mod=mod)
+
+    change = pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=2, pos=(x, game.HEIGHT - y))
+    shoot = key(pygame.K_a)
+    reset = key(pygame.K_r)
+    edit = key(pygame.K_e)
+    events = [key(pygame.K_TAB)] + [key(pygame.K_j, pygame.KMOD_SHIFT)] * 3
+    events += [shoot, reset, edit, change, edit, shoot, reset, edit,
+               key(pygame.K_z, pygame.KMOD_CTRL), edit, shoot]
+    frames = [[event] for event in events] + [[pygame.event.Event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    draw = Mock(wraps=game.draw_scene)
+    monkeypatch.setattr(game, "draw_scene", draw)
+    game.main()
+
+    load.assert_called_once()
+    assert calls == ["rough", "varied", "rough"]
+    scenes = [call.args[1] for call in draw.call_args_list]
+    assert scenes[4] == scenes[14] == level
+    assert scenes[9].walls[0].surface != "rough"
+    assert scenes[9].walls[1] == level.walls[1]
