@@ -51,3 +51,31 @@ def test_mirrored_actions_match():
 def test_unrepresentable_action(move):
     with pytest.raises(ValueError):
         encode_shot(Level(walls=()), move)
+
+
+def test_example_batch():
+    from train_examples import example_batch
+
+    levels, actions = example_batch(5100000, 6)
+    assert actions.shape == (6, 3)
+    assert [level.walls[0].surface for level in levels] == [
+        "rough", "ice", "rough", "soft", "rough", "soft"]
+    for level, action in zip(levels, actions.tolist()):
+        assert simulate(level, decode_move(level, action)).hit
+
+
+def test_training_step_preserves_teacher():
+    from copy import deepcopy
+    import torch
+    from policy import create_policy
+    from train_examples import training_step
+
+    teacher = create_policy().eval()
+    policy = deepcopy(teacher).train()
+    original = deepcopy(teacher.state_dict())
+    optimizer = torch.optim.Adam(policy.parameters(), lr=0.00005)
+    loss = training_step(policy, teacher, optimizer, 5100000, size=4)
+    assert 0 < loss < float("inf")
+    assert all(p.grad is None for p in teacher.parameters())
+    assert all(torch.equal(value, original[key]) for key, value in teacher.state_dict().items())
+    assert any(not torch.equal(value, original[key]) for key, value in policy.state_dict().items())
