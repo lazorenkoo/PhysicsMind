@@ -47,3 +47,17 @@ def test_load_rough_policy(tmp_path):
     torch.save(model.state_dict(), rough)
     with pytest.raises(ValueError, match="Invalid policy weights"):
         load_rough_policy(rough, varied)
+
+
+def test_paired_rough_results(monkeypatch):
+    import compare_rough
+
+    levels = [Level(), mechanism_level(5500000, "combo", "rough")]
+    hit = Mock(side_effect=[True, False, True, False, True, True])
+    monkeypatch.setattr(compare_rough, "hit", hit)
+    counts, selected = compare_rough.compare_group(levels, "combo", "varied", "rough")
+    assert selected == 1
+    assert counts["Combo"] == [0, 1, 1, 0]
+    assert counts["Varied"] == [0, 0, 1, 1]
+    assert [call.args for call in hit.call_args_list] == [
+        (name, level) for level in levels for name in ("rough", "combo", "varied")]
