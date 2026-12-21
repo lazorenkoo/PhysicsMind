@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from rough_policy import create_rough_policy, rough_features
 from level_map import CHANNELS, level_map
 from physics import BALL_RADIUS, PLATFORM_LENGTH, PLATFORM_RADIUS, WIDTH, Platform, placement_error
 
@@ -133,13 +134,38 @@ def decode_move(level, action):
 
 @torch.inference_mode()
 def propose_move(policy, level, explain=False):
-    action = policy(observations([level]))[0]
+    if isinstance(policy, RoughPolicy):
+        action = policy(level)
+    else:
+        action = policy(observations([level]))[0]
     shot = decode_shot(level, action.tolist())
     return shot if explain else shot[0]
 
 
+class RoughPolicy(nn.Module):
+    def __init__(self, specialist, varied):
+        super().__init__()
+        self.specialist = specialist
+        self.varied = varied
+
+    def forward(self, level):
+        features = rough_features(level)
+        if features is None:
+            return self.varied(observations([level]))[0]
+        inputs = torch.tensor([features], dtype=torch.float32)
+        return self.specialist(inputs)[0]
+
+
 def load_policy(path):
-    policy = create_policy()
+    return load_weights(create_policy(), path)
+
+
+def load_rough_policy(path, varied_path):
+    specialist = load_weights(create_rough_policy(), path)
+    return RoughPolicy(specialist, load_policy(varied_path)).eval()
+
+
+def load_weights(policy, path):
     policy.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
     if not all(torch.isfinite(p).all() for p in policy.parameters()):
         raise ValueError("Invalid policy weights")
