@@ -108,3 +108,41 @@ def test_refined_fallback(rough_files, failure):
     assert auto.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
     with pytest.raises(ValueError, match="rough_refined.pt"):
         load_rough_policy(refined, varied)
+
+
+def test_ball_weights_keep_explicit_versions(rough_files):
+    original, varied, refined = rough_files
+    ball = original.with_name("rough_ball.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.3)
+    torch.save(model.state_dict(), ball)
+    auto = load_rough_policy(original, varied)
+    previous = load_rough_policy(refined, varied)
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.3] * 3)
+    assert previous.specialist[-1].bias.tolist() == pytest.approx([0.2] * 3)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    assert propose_move(auto, Level()) == propose_move(previous, Level())
+
+
+@pytest.mark.parametrize("failure", ["empty", "wrong shape", "infinite"])
+def test_ball_weight_fallback(rough_files, failure):
+    original, varied, refined = rough_files
+    ball = original.with_name("rough_ball.pt")
+    if failure == "empty":
+        ball.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(create_policy().state_dict(), ball)
+    else:
+        model = create_rough_policy()
+        with torch.no_grad():
+            model[-1].bias.fill_(float("inf"))
+        torch.save(model.state_dict(), ball)
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.2] * 3)
+    refined.write_bytes(b"")
+    fallback = load_rough_policy(original, varied)
+    assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    with pytest.raises(ValueError, match="rough_ball.pt"):
+        load_rough_policy(ball, varied)
