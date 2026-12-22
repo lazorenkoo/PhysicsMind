@@ -52,3 +52,33 @@ def test_group_counts_match_total():
     scores = group_hits(model, groups)
     assert scores.keys() == groups.keys()
     assert sum(scores.values()) == count_hits(model, flatten(groups))
+
+
+def test_train_edits_saves_selected_weights(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    import torch
+    import train_edits as training
+    from policy import load_weights
+    from rough_policy import create_rough_policy
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "rough_refined.pt"
+    output = tmp_path / "rough_edits.pt"
+    torch.save(create_rough_policy().state_dict(), source)
+    previous = source.read_bytes()
+    groups = Mock(side_effect=[{"ball": [1], "unchanged": [2]}, {"ball": [3], "unchanged": [4]}])
+    monkeypatch.setattr(training, "mixed_groups", groups)
+    scores = {"ball": 1, "unchanged": 1}
+    monkeypatch.setattr(training, "group_hits", Mock(return_value=scores))
+    weights = create_rough_policy().state_dict()
+    fit = Mock(return_value=(weights, 40, 2))
+    monkeypatch.setattr(training, "train", fit)
+    assert training.train_edits(output) == (40, scores)
+    assert fit.call_args.args[1:] == ([1, 2], [3, 4])
+    assert [call.args for call in groups.call_args_list] == [(7100000, 480), (7200000, 144)]
+    saved = load_weights(create_rough_policy(), output)
+    assert all(torch.equal(value, weights[key]) for key, value in saved.state_dict().items())
+    assert source.read_bytes() == previous
+    with pytest.raises(FileExistsError):
+        training.train_edits(output)
+    fit.assert_called_once()
