@@ -59,7 +59,7 @@ def check_previous(original, refined, groups):
 
 if __name__ == "__main__":
     torch.set_num_threads(2)
-    original = load_rough_policy("rough_policy.pt", "varied_policy.pt")
+    original = load_rough_policy("rough_policy.pt", "varied_policy.pt", prefer_refined=False)
     refined = load_rough_policy("rough_refined.pt", "varied_policy.pt")
     compare(original, refined, rough_levels(6300000, 1500))
     check_previous(original, refined, previous_levels(6400000, 300))

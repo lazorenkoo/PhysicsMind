@@ -23,7 +23,7 @@ def main():
     torch.set_num_threads(2)
     combo = load_policy("combo_policy.pt")
     varied = load_policy("varied_policy.pt")
-    rough = load_rough_policy("rough_policy.pt", "varied_policy.pt")
+    rough = load_rough_policy("rough_policy.pt", "varied_policy.pt", prefer_refined=False)
     groups = comparison_sets(5500000, 300)
     groups.update(surface_groups(5510000, 500))
     totals = {"Combo": [0] * 4, "Varied": [0] * 4}

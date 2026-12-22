@@ -162,8 +162,16 @@ def load_policy(path):
     return load_weights(create_policy(), path)
 
 
-def load_rough_policy(path, varied_path):
-    specialist = load_weights(create_rough_policy(), path)
+def load_rough_policy(path, varied_path, *, prefer_refined=True):
+    path = Path(path)
+    refined = path.with_name("rough_refined.pt")
+    if prefer_refined and path.name == "rough_policy.pt" and refined.is_file():
+        try:
+            specialist = load_weights(create_rough_policy(), refined)
+        except WeightError:
+            specialist = load_weights(create_rough_policy(), path)
+    else:
+        specialist = load_weights(create_rough_policy(), path)
     return RoughPolicy(specialist, load_policy(varied_path)).eval()
 
 

@@ -61,3 +61,50 @@ def test_paired_rough_results(monkeypatch):
     assert counts["Varied"] == [0, 0, 1, 1]
     assert [call.args for call in hit.call_args_list] == [
         (name, level) for level in levels for name in ("rough", "combo", "varied")]
+
+
+@pytest.fixture
+def rough_files(tmp_path):
+    original = tmp_path / "rough_policy.pt"
+    varied = tmp_path / "varied_policy.pt"
+    refined = tmp_path / "rough_refined.pt"
+    torch.save(create_policy().state_dict(), varied)
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.1)
+        torch.save(model.state_dict(), original)
+        model[-1].bias.fill_(0.2)
+        torch.save(model.state_dict(), refined)
+    return original, varied, refined
+
+
+def test_prefer_refined(rough_files):
+    original, varied, refined = rough_files
+    auto = load_rough_policy(original, varied)
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.2] * 3)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    assert propose_move(auto, Level()) == propose_move(baseline, Level())
+    level = mechanism_level(6300000, "combo", "rough")
+    explicit = load_rough_policy(refined, varied)
+    assert propose_move(auto, level) == propose_move(explicit, level)
+
+
+@pytest.mark.parametrize("failure", ["missing", "empty", "wrong shape", "nan"])
+def test_refined_fallback(rough_files, failure):
+    original, varied, refined = rough_files
+    if failure == "missing":
+        refined.unlink()
+    elif failure == "empty":
+        refined.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(create_policy().state_dict(), refined)
+    else:
+        model = create_rough_policy()
+        with torch.no_grad():
+            model[-1].bias.fill_(float("nan"))
+        torch.save(model.state_dict(), refined)
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    with pytest.raises(ValueError, match="rough_refined.pt"):
+        load_rough_policy(refined, varied)
