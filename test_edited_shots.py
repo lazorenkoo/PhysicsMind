@@ -82,3 +82,23 @@ def test_train_edits_saves_selected_weights(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         training.train_edits(output)
     fit.assert_called_once()
+
+
+def test_actual_edit_distances():
+    groups = edited_groups(7000100, 4, distances=(40,), by_change=True)
+    assert sum(map(len, groups.values())) == 12
+    assert set(groups) == {(name, sign * distance) for sign in (-1, 1)
+                           for name, distance in (("spring", 20), ("target", 40), ("ball", 40))}
+
+
+def test_height_limits():
+    import torch
+    from edit_diagnostics import height_groups, limit_height
+    from physics import Level
+
+    levels = [Level(ball=(150, y)) for y in (410, 450, 550, 590)]
+    assert height_groups(levels) == {"low": levels[:1], "normal": levels[1:3], "high": levels[3:]}
+    inputs = torch.tensor([[-1.8, 2.0], [1.8, -2.0]])
+    limited = limit_height(inputs)
+    assert limited.tolist() == [[-1, 2], [1, -2]]
+    assert inputs[0, 0] < -1

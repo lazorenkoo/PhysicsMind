@@ -22,7 +22,7 @@ def apply_edit(level, name, amount):
     return changed
 
 
-def edited_groups(start, count, distances=(25,), spring_steps=(1,)):
+def edited_groups(start, count, distances=(25,), spring_steps=(1,), *, by_change=False):
     groups = {}
     for index, name in enumerate(("target", "spring", "ball")):
         levels = rough_levels(start + index * count, count)
@@ -33,8 +33,17 @@ def edited_groups(start, count, distances=(25,), spring_steps=(1,)):
         for i, level in enumerate(levels):
             direction = 1 if i % 4 < 2 else -1
             amount = amounts[(i // 4) % len(amounts)]
-            edited.append(apply_edit(level, name, direction * amount))
-        groups[name] = edited
+            changed = apply_edit(level, name, direction * amount)
+            if by_change:
+                if name == "spring":
+                    delta = changed.walls[1].spring_height - level.walls[1].spring_height
+                else:
+                    delta = getattr(changed, name)[1] - getattr(level, name)[1]
+                groups.setdefault((name, round(delta, 6)), []).append(changed)
+            else:
+                edited.append(changed)
+        if not by_change:
+            groups[name] = edited
     return groups
 
 
