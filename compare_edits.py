@@ -6,25 +6,34 @@ from paired_benchmark import paired_counts, report
 from policy import load_rough_policy
 
 
-def edited_groups(start, count):
+def apply_edit(level, name, amount):
+    if name == "spring":
+        x, y = level.walls[1].start
+        changed = adjust_wall(level, (x + 30, y), amount)
+    elif name in ("target", "ball"):
+        x, y = getattr(level, name)
+        changed = move_object(level, name, (x, y + amount))
+        if changed == level:
+            changed = move_object(level, name, (x, y - amount))
+    else:
+        raise ValueError(f"Unknown edit: {name}")
+    if changed == level:
+        raise ValueError(f"Cannot change {name} by {amount}")
+    return changed
+
+
+def edited_groups(start, count, distances=(25,), spring_steps=(1,)):
     groups = {}
     for index, name in enumerate(("target", "spring", "ball")):
         levels = rough_levels(start + index * count, count)
+        amounts = spring_steps if name == "spring" else distances
+        if not amounts or any(value <= 0 for value in amounts):
+            raise ValueError("Expected positive edit sizes")
         edited = []
         for i, level in enumerate(levels):
             direction = 1 if i % 4 < 2 else -1
-            if name == "spring":
-                spring = level.walls[1]
-                x, y = spring.start
-                changed = adjust_wall(level, (x + 30, y), direction)
-            else:
-                x, y = getattr(level, name)
-                changed = move_object(level, name, (x, y + 25 * direction))
-                if changed == level:
-                    changed = move_object(level, name, (x, y - 25 * direction))
-            if changed == level:
-                raise ValueError(f"Unchanged {name} at index {i}")
-            edited.append(changed)
+            amount = amounts[(i // 4) % len(amounts)]
+            edited.append(apply_edit(level, name, direction * amount))
         groups[name] = edited
     return groups
 
