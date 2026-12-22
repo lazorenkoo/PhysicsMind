@@ -21,6 +21,40 @@ def training_data(start, count):
     return torch.tensor(inputs), torch.tensor(targets)
 
 
+def cached_data(path, start, count):
+    if count < 1:
+        raise ValueError("Expected training examples")
+    if not path.exists():
+        inputs, targets = training_data(start, count)
+        with path.open("xb") as file:
+            torch.save({"version": 1, "start": start, "inputs": inputs, "targets": targets}, file)
+        return inputs, targets
+
+    data = torch.load(path, map_location="cpu", weights_only=True)
+    if data.get("version") != 1 or data.get("start") != start:
+        raise ValueError("Wrong training cache version or seed")
+    for name, width in (("inputs", 11), ("targets", 3)):
+        values = data.get(name)
+        if not isinstance(values, torch.Tensor) or values.shape != (count, width):
+            raise ValueError(f"Unexpected shape for {name}")
+        if values.dtype != torch.float32 or not torch.isfinite(values).all():
+            raise ValueError(f"Invalid values in {name}")
+    return data["inputs"], data["targets"]
+
+
+def cached_batches(folder, start, count, size=500):
+    if count < 1 or size < 1:
+        raise ValueError("Expected positive batch sizes")
+    folder.mkdir(parents=True, exist_ok=True)
+    batches = []
+    for offset in range(0, count, size):
+        length = min(size, count - offset)
+        path = folder / f"rough_v1_{start + offset}_{length}.pt"
+        batches.append(cached_data(path, start + offset, length))
+    inputs, targets = zip(*batches)
+    return torch.cat(inputs), torch.cat(targets)
+
+
 def validation_levels(start, count):
     if count < 1:
         raise ValueError("Expected validation levels")
