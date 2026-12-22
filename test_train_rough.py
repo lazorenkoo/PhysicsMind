@@ -66,3 +66,18 @@ def test_centered_training():
     targets[0, 0] = 0.1
     with pytest.raises(ValueError, match="centered"):
         fit(inputs, targets, validation, epochs=2)
+
+
+def test_reward_selection(monkeypatch):
+    from reinforce_rough import train
+    from rough_policy import create_rough_policy
+
+    model = create_rough_policy()
+    initial = {k: v.clone() for k, v in model.state_dict().items()}
+    levels = validation_levels(6000020, 4)
+    monkeypatch.setattr("reinforce_rough.count_hits", Mock(side_effect=[3, 2]))
+    weights, step, hits = train(model, levels, levels, steps=1)
+    assert (step, hits) == (0, 3)
+    for key, value in initial.items():
+        assert torch.equal(weights[key], value)
+        assert torch.equal(model.state_dict()[key], value)
