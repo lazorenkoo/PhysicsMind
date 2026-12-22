@@ -9,18 +9,45 @@ from policy import decode_move, encode_shot
 from rough_policy import create_rough_policy, rough_features
 
 
+def training_data(start, count):
+    if count < 1:
+        raise ValueError("Expected training examples")
+    inputs = []
+    targets = []
+    for seed in range(start, start + count):
+        level, move = mechanism_example(seed, "combo", "rough")
+        inputs.append(rough_features(level))
+        targets.append(encode_shot(level, move))
+    return torch.tensor(inputs), torch.tensor(targets)
+
+
+def validation_levels(start, count):
+    if count < 1:
+        raise ValueError("Expected validation levels")
+    return [mechanism_example(seed, "combo", "rough")[0]
+            for seed in range(start, start + count)]
+
+
+@torch.inference_mode()
+def count_hits(model, levels):
+    inputs = torch.tensor([rough_features(level) for level in levels])
+    actions = model(inputs).tolist()
+    hits = 0
+    for level, action in zip(levels, actions, strict=True):
+        move = decode_move(level, action)
+        if move is not None and simulate(level, move).hit:
+            hits += 1
+    return hits
+
+
 def main():
     torch.set_num_threads(2)
     torch.manual_seed(53)
     output = Path("rough_policy.pt")
     if output.exists():
         raise FileExistsError(output)
-    examples = [mechanism_example(5300000 + i, "combo", "rough") for i in range(3000)]
-    levels = [level for level, move in examples]
-    inputs = torch.tensor([rough_features(level) for level in levels])
-    targets = torch.tensor([encode_shot(*pair) for pair in examples])
-    validation = [mechanism_example(5400000 + i, "combo", "rough")[0] for i in range(400)]
-    check = torch.tensor([rough_features(level) for level in validation])
+    inputs, targets = training_data(5300000, 3000)
+    validation = validation_levels(5400000, 400)
     model = create_rough_policy()
     optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
     best = -1
@@ -31,11 +58,7 @@ def main():
             loss.backward()
             optimizer.step()
         if epoch % 10 == 0:
-            with torch.no_grad():
-                moves = [decode_move(level, action) for level, action in
-                         zip(validation, model(check).tolist())]
-            hits = sum(move is not None and simulate(level, move).hit
-                       for level, move in zip(validation, moves))
+            hits = count_hits(model, validation)
             print(epoch, hits)
             if hits > best:
                 best = hits
