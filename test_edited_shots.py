@@ -27,3 +27,28 @@ def test_invalid_edits():
         apply_edit(level, "target", 1000)
     with pytest.raises(ValueError, match="positive"):
         edited_groups(7000000, 1, distances=())
+
+
+def test_mixed_groups():
+    from train_edits import flatten, mixed_groups
+
+    groups = mixed_groups(7000100, 4)
+    assert list(groups) == ["target", "spring", "ball", "unchanged"]
+    assert groups["unchanged"] == rough_levels(7000112, 4)
+    assert len(set(flatten(groups))) == 16
+    for levels in groups.values():
+        assert sum(level.ball[0] < level.target[0] for level in levels) == 2
+    with pytest.raises(ValueError):
+        mixed_groups(7000100, 0)
+
+
+def test_group_counts_match_total():
+    from rough_policy import create_rough_policy
+    from train_edits import flatten, group_hits, mixed_groups
+    from train_rough import count_hits
+
+    groups = mixed_groups(7000200, 2)
+    model = create_rough_policy().eval()
+    scores = group_hits(model, groups)
+    assert scores.keys() == groups.keys()
+    assert sum(scores.values()) == count_hits(model, flatten(groups))
