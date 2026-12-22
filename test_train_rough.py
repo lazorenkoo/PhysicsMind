@@ -191,3 +191,43 @@ def test_edited_groups():
                 new_x, new_y = getattr(after, name)
                 assert new_x == x and abs(new_y - y) == 25
                 assert replace(after, **{name: (x, y)}) == before
+
+
+def test_reward_reproducibility(monkeypatch, tmp_path):
+    import reinforce_rough as training
+    from policy import create_policy, load_rough_policy, propose_move
+    from rough_policy import create_rough_policy
+
+    torch.manual_seed(77)
+    original = create_rough_policy()
+    levels = validation_levels(6000200, 8)
+    validation = validation_levels(6000300, 3)
+    # Force selection of the trained weights even on a tiny validation set.
+    scores = Mock(side_effect=[0, 1, 0, 1])
+    monkeypatch.setattr(training, "count_hits", scores)
+    first, step, hits = training.train(original, levels, validation, steps=3)
+    torch.manual_seed(999)
+    second, other_step, other_hits = training.train(original, levels, validation, steps=3)
+    assert (step, hits) == (other_step, other_hits) == (3, 1)
+    assert any(not torch.equal(first[k], v) for k, v in original.state_dict().items())
+    assert all(torch.equal(first[k], second[k]) for k in first)
+
+    baseline = tmp_path / "rough_policy.pt"
+    varied = tmp_path / "varied_policy.pt"
+    torch.save(original.state_dict(), baseline)
+    torch.save(create_policy().state_dict(), varied)
+    torch.save(first, tmp_path / "rough_refined.pt")
+    loaded = load_rough_policy(baseline, varied)
+    assert all(torch.equal(first[k], v) for k, v in loaded.specialist.state_dict().items())
+    expected = create_rough_policy()
+    expected.load_state_dict(second)
+    inputs = torch.tensor([rough_features(level) for level in validation])
+    with torch.no_grad():
+        actions = expected(inputs).tolist()
+    for level, action in zip(validation, actions, strict=True):
+        move = training.decode_move(level, action)
+        actual = propose_move(loaded, level)
+        assert actual is not None and move is not None
+        assert actual.x == pytest.approx(move.x, abs=0.0001)
+        assert actual.y == pytest.approx(move.y, abs=0.0001)
+        assert actual.angle == pytest.approx(move.angle, abs=0.0001)
