@@ -116,3 +116,25 @@ def test_ball_training_groups():
     changes = [after.ball[1] - before.ball[1]
                for before, after in zip(originals, groups["ball"][4:], strict=True)]
     assert changes == [10, 10, -10, -10, 25, 25, -25, -25, 40, 40, -40, -40]
+
+
+def test_paired_edit_totals(monkeypatch, capsys):
+    from unittest.mock import Mock
+    import compare_ball
+
+    groups = {"target": [1], "spring": [2], "ball": [3], "unchanged": [4]}
+    counts = Mock(side_effect=[
+        [0, 1, 0, 0],
+        [0, 0, 1, 0],
+        [1, 0, 0, 0],
+        [0, 0, 0, 1],
+    ])
+    monkeypatch.setattr(compare_ball, "paired_counts", counts)
+    edited, unchanged = compare_ball.compare_edits("old", "new", groups)
+    assert edited == [1, 1, 1, 0]
+    assert unchanged == [0, 0, 0, 1]
+    assert [call.args for call in counts.call_args_list] == [
+        ("old", "new", levels) for levels in groups.values()]
+    output = capsys.readouterr().out
+    assert "Edited levels 3 Refined 1 Ball 1" in output
+    assert "Overall levels 4 Refined 2 Ball 2" in output
