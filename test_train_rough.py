@@ -81,3 +81,34 @@ def test_reward_selection(monkeypatch):
     for key, value in initial.items():
         assert torch.equal(weights[key], value)
         assert torch.equal(model.state_dict()[key], value)
+
+
+@pytest.mark.parametrize("settings", [{"lr": 0}, {"noise_scale": -1}, {"steps": 0}])
+def test_reward_settings(settings):
+    from reinforce_rough import train
+
+    with pytest.raises(ValueError, match="positive"):
+        train(None, [None], [None], **settings)
+
+
+def test_refinement_files(tmp_path, monkeypatch):
+    import reinforce_rough as training
+    from rough_policy import create_rough_policy
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "rough_reward.pt"
+    output = tmp_path / "rough_refined.pt"
+    torch.save(create_rough_policy().state_dict(), source)
+    before = source.read_bytes()
+    levels = Mock(side_effect=[["train"], ["validation"]])
+    monkeypatch.setattr(training, "validation_levels", levels)
+    monkeypatch.setattr(training.torch, "set_num_threads", Mock())
+    fit = Mock(return_value=({"score": 42}, 40, 42))
+    monkeypatch.setattr(training, "train", fit)
+    training.run(refine=True)
+    assert source.read_bytes() == before
+    assert torch.load(output, weights_only=True) == {"score": 42}
+    assert [call.args for call in levels.call_args_list] == [(6110000, 1500), (6200000, 500)]
+    assert fit.call_args.kwargs == {"lr": 0.00006, "noise_scale": 0.6}
+    with pytest.raises(FileExistsError):
+        training.run(refine=True)
