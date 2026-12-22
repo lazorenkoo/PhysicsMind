@@ -167,3 +167,27 @@ def test_detect_changed_shot(monkeypatch):
         check_previous("old", "new", groups)
     with pytest.raises(ValueError, match="Unexpected rough"):
         check_previous("old", "new", {"invalid": validation_levels(6000000, 1)})
+
+
+def test_edited_groups():
+    from dataclasses import replace
+    from compare_edits import edited_groups
+    from compare_refined import rough_levels
+    from rough_policy import rough_features
+
+    groups = edited_groups(6000500, 4)
+    assert list(groups) == ["target", "spring", "ball"]
+    for index, (name, levels) in enumerate(groups.items()):
+        originals = rough_levels(6000500 + 4 * index, 4)
+        for before, after in zip(originals, levels, strict=True):
+            assert rough_features(after) is not None
+            if name == "spring":
+                a, b = before.walls[1], after.walls[1]
+                assert abs(a.spring_height - b.spring_height) == 20
+                assert replace(b, spring_height=a.spring_height) == a
+                assert before.walls[0] == after.walls[0]
+            else:
+                x, y = getattr(before, name)
+                new_x, new_y = getattr(after, name)
+                assert new_x == x and abs(new_y - y) == 25
+                assert replace(after, **{name: (x, y)}) == before
