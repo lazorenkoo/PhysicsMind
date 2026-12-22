@@ -112,3 +112,29 @@ def test_refinement_files(tmp_path, monkeypatch):
     assert fit.call_args.kwargs == {"lr": 0.00006, "noise_scale": 0.6}
     with pytest.raises(FileExistsError):
         training.run(refine=True)
+
+
+def test_independent_rough_levels():
+    from compare_refined import rough_levels
+    from training_levels import mirror_level
+
+    original = validation_levels(6000050, 5)
+    levels = rough_levels(6000050, 5)
+    assert levels[::2] == original[::2]
+    assert levels[1::2] == [mirror_level(level) for level in original[1::2]]
+    with pytest.raises(ValueError):
+        rough_levels(6000050, 0)
+
+
+def test_refined_comparison(monkeypatch, capsys):
+    import compare_refined
+
+    levels = validation_levels(6000060, 2)
+    counts = Mock(return_value=[0, 1, 0, 1])
+    metrics = Mock(side_effect=[{"hits": 1}, {"hits": 2}])
+    monkeypatch.setattr(compare_refined, "paired_counts", counts)
+    monkeypatch.setattr(compare_refined, "measure_combo", metrics)
+    compare_refined.compare("old", "new", levels)
+    counts.assert_called_once_with("old", "new", levels)
+    assert [call.args for call in metrics.call_args_list] == [("old", levels), ("new", levels)]
+    assert "Original 1 Refined 2" in capsys.readouterr().out
