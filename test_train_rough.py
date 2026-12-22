@@ -50,3 +50,19 @@ def test_cache_mismatch(tmp_path):
     torch.save(data, path)
     with pytest.raises(ValueError, match="Invalid values"):
         cached_data(path, 6000000, 2)
+
+
+def test_centered_training():
+    from tune_rough import fit
+
+    inputs, targets = training_data(6000000, 4)
+    validation = validation_levels(6000010, 2)
+    first, epoch, hits = fit(inputs, targets, validation, epochs=2)
+    second, _, _ = fit(inputs, targets, validation, epochs=2)
+    assert epoch == 2 and 0 <= hits <= 2
+    assert all(torch.equal(first[key], second[key]) for key in first)
+    assert torch.count_nonzero(first["4.weight"][0]) == 0
+    assert first["4.bias"][0] == 0
+    targets[0, 0] = 0.1
+    with pytest.raises(ValueError, match="centered"):
+        fit(inputs, targets, validation, epochs=2)
