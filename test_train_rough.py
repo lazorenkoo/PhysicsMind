@@ -138,3 +138,32 @@ def test_refined_comparison(monkeypatch, capsys):
     counts.assert_called_once_with("old", "new", levels)
     assert [call.args for call in metrics.call_args_list] == [("old", levels), ("new", levels)]
     assert "Original 1 Refined 2" in capsys.readouterr().out
+
+
+def test_previous_groups():
+    from compare_refined import previous_levels
+    from rough_policy import rough_features
+
+    groups = previous_levels(6000100, 2)
+    assert len(groups) == 8
+    for levels in groups.values():
+        assert len(levels) == 2
+        assert all(rough_features(level) is None for level in levels)
+    for material in ("soft", "ice"):
+        right, left = groups["varied " + material]
+        assert right.walls[0].surface == left.walls[0].surface == material
+        assert right.ball[0] < right.target[0]
+        assert left.ball[0] > left.target[0]
+
+
+def test_detect_changed_shot(monkeypatch):
+    from compare_refined import check_previous
+    from physics import Level
+
+    groups = {"standard": [Level()]}
+    predict = Mock(side_effect=[(None, "a"), (None, "b")])
+    monkeypatch.setattr("compare_refined.propose_move", predict)
+    with pytest.raises(AssertionError, match="standard at 0"):
+        check_previous("old", "new", groups)
+    with pytest.raises(ValueError, match="Unexpected rough"):
+        check_previous("old", "new", {"invalid": validation_levels(6000000, 1)})
