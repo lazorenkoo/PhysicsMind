@@ -1,8 +1,9 @@
+import argparse
 from pathlib import Path
 
 import torch
 
-from compare_edits import edited_groups
+from compare_edits import apply_edit, edited_groups
 from compare_refined import rough_levels
 from policy import load_weights
 from reinforce_rough import train
@@ -29,15 +30,31 @@ def group_hits(model, groups):
     return {name: count_hits(model, levels) for name, levels in groups.items()}
 
 
-def train_edits(output, steps=400):
+def ball_groups(start, count):
+    groups = mixed_groups(start, count)
+    extra = rough_levels(start + 4 * count, 4 * count)
+    groups["unchanged"].extend(extra[:count])
+    for i, level in enumerate(extra[count:]):
+        distance = (10, 25, 40)[(i // 4) % 3]
+        direction = 1 if i % 4 < 2 else -1
+        groups["ball"].append(apply_edit(level, "ball", direction * distance))
+    return groups
+
+
+def train_edits(output, steps=400, focus_ball=False):
     if output.exists():
         raise FileExistsError(output)
     original = load_weights(create_rough_policy(), "rough_refined.pt")
-    training = mixed_groups(7100000, 480)
+    if focus_ball:
+        training = ball_groups(7110000, 384)
+        lr, noise = 0.00015, 1.0
+    else:
+        training = mixed_groups(7100000, 480)
+        lr, noise = 0.00008, 0.7
     validation = mixed_groups(7200000, 144)
     print("Refined", group_hits(original, validation))
     state, step, hits = train(original, flatten(training), flatten(validation),
-                              steps=steps, lr=0.00008, noise_scale=0.7)
+                              steps=steps, lr=lr, noise_scale=noise)
     selected = create_rough_policy()
     selected.load_state_dict(state)
     scores = group_hits(selected.eval(), validation)
@@ -49,4 +66,9 @@ def train_edits(output, steps=400):
 
 if __name__ == "__main__":
     torch.set_num_threads(2)
-    train_edits(Path("rough_edits.pt"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ball", action="store_true", help="Focus on changes to ball height")
+    if parser.parse_args().ball:
+        train_edits(Path("rough_ball.pt"), steps=600, focus_ball=True)
+    else:
+        train_edits(Path("rough_edits.pt"))

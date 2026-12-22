@@ -102,3 +102,17 @@ def test_height_limits():
     limited = limit_height(inputs)
     assert limited.tolist() == [[-1, 2], [1, -2]]
     assert inputs[0, 0] < -1
+
+
+def test_ball_training_groups():
+    from train_edits import ball_groups, flatten
+
+    groups = ball_groups(7000400, 4)
+    assert {name: len(levels) for name, levels in groups.items()} == {
+        "target": 4, "spring": 4, "ball": 16, "unchanged": 8}
+    assert len(set(flatten(groups))) == 32
+    assert all(rough_features(level) is not None for level in flatten(groups))
+    originals = rough_levels(7000420, 12)
+    changes = [after.ball[1] - before.ball[1]
+               for before, after in zip(originals, groups["ball"][4:], strict=True)]
+    assert changes == [10, 10, -10, -10, 25, 25, -25, -25, 40, 40, -40, -40]
