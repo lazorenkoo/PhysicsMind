@@ -112,3 +112,27 @@ def test_target_misses(monkeypatch, capsys):
     assert counts == [1, 1, 1, 1]
     assert misses == [1, 1]
     assert "All targets levels 4 Combined 2 Recovery 2" in capsys.readouterr().out
+
+
+def test_recovery_transitions(monkeypatch, capsys):
+    import recovery_outcomes as recovery
+
+    spring = "miss after spring"
+    outcomes = Mock(side_effect=[spring, "hit", spring, "hit", "hit", spring,
+                                 spring, "invalid", "hit", "hit", spring, spring])
+    monkeypatch.setattr(recovery, "shot_outcome", outcomes)
+    changes = recovery.transitions("old", "new", range(6))
+    assert changes[spring, "hit"] == 2
+    assert changes["hit", spring] == 1
+    assert changes.total() == 6
+    assert recovery.summarize("sample", changes) == [2, 2, 1, 1]
+    output = capsys.readouterr().out
+    assert "sample levels 6 Combined 2 Recovery 3" in output
+    assert "Spring misses 4 2 recovered 2 lost 1" in output
+
+
+def test_empty_transitions():
+    import recovery_outcomes as recovery
+
+    changes = recovery.transitions(None, None, [])
+    assert recovery.summarize("empty", changes) == [0, 0, 0, 0]
