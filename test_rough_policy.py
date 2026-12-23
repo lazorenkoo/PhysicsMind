@@ -264,3 +264,35 @@ def test_recovery_stays_in_model_directory(rough_files, tmp_path, monkeypatch):
     torch.save(create_rough_policy().state_dict(), "rough_recovery.pt")
     auto = load_rough_policy(original, varied)
     assert auto.specialist[-1].bias.tolist() == pytest.approx([0.2] * 3)
+
+
+@pytest.mark.parametrize("index", [0, 16, 32, 48, 127, 255])
+def test_recovery_symmetry_after_edits(recovery_files, index):
+    from combined_edits import combined_edit
+
+    original, varied, *_ = recovery_files
+    auto = load_rough_policy(original, varied)
+    level = mechanism_level(9200000 + index, "combo", "rough")
+    changed = combined_edit(level, index)
+    mirrored = mirror_level(changed)
+    scenes = [
+        changed,
+        replace(changed, walls=changed.walls[::-1]),
+        mirrored,
+        replace(mirrored, walls=mirrored.walls[::-1]),
+    ]
+    inputs = []
+    actions = []
+
+    def record(module, args, output):
+        inputs.append(args[0].clone())
+        actions.append(output.clone())
+
+    with auto.specialist.register_forward_hook(record):
+        for scene in scenes:
+            propose_move(auto, scene)
+    assert len(inputs) == len(scenes)
+    expected = torch.tensor([rough_features(changed)])
+    for features, action in zip(inputs, actions, strict=True):
+        torch.testing.assert_close(features, expected)
+        torch.testing.assert_close(action, actions[0])
