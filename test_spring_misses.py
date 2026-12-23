@@ -136,3 +136,32 @@ def test_empty_transitions():
 
     changes = recovery.transitions(None, None, [])
     assert recovery.summarize("empty", changes) == [0, 0, 0, 0]
+
+
+def test_raised_targets(monkeypatch):
+    from dataclasses import replace
+    import raised_targets as raised
+
+    first, second = raised.rough_levels(9110000, 2)
+    first = replace(first, walls=first.walls[::-1])
+    higher = replace(first, target=(first.target[0], first.target[1] + 25))
+    lower = replace(second, target=(second.target[0], second.target[1] - 25))
+    edit = Mock(side_effect=[higher, lower])
+    monkeypatch.setattr(raised, "apply_edit", edit)
+    groups = raised.raised_targets([first, second])
+    assert groups == {first.walls[0].spring_height: [higher]}
+    assert edit.call_args_list == [call(first, "target", 25), call(second, "target", 25)]
+
+
+def test_spring_height_totals(monkeypatch, capsys):
+    from collections import Counter
+    import raised_targets as raised
+
+    groups = {200: [1], 160: [2, 3]}
+    monkeypatch.setattr(raised, "raised_targets", Mock(return_value=groups))
+    changes = [Counter({("hit", "hit"): 2}), Counter({("hit", "miss after spring"): 1})]
+    monkeypatch.setattr(raised, "transitions", Mock(side_effect=changes))
+    assert raised.compare_springs(None, None, range(4)) == [0, 0, 1, 2]
+    output = capsys.readouterr().out
+    assert "Excluded 1" in output
+    assert "Target +25 levels 3 Combined 3 Recovery 2" in output
