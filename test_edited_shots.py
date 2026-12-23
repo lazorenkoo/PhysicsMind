@@ -186,3 +186,63 @@ def test_confirmed_edits(name):
         if can_place(level, move) and simulate(level, move).hit:
             expected.append(level)
     assert confirmed_levels(start + offset, count, name) == expected
+
+
+def test_ball_command(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    import torch
+    import train_edits as training
+
+    monkeypatch.chdir(tmp_path)
+    weights = training.create_rough_policy().state_dict()
+    torch.save(weights, "rough_refined.pt")
+    examples = Mock(return_value={"ball": [1, 2], "unchanged": [3]})
+    validation = Mock(return_value={"ball": [4]})
+    fit = Mock(return_value=(weights, 0, 0))
+    monkeypatch.setattr(training, "ball_groups", examples)
+    monkeypatch.setattr(training, "mixed_groups", validation)
+    monkeypatch.setattr(training, "train", fit)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value={"ball": 0}))
+
+    training.main(["--ball"])
+    examples.assert_called_once_with(7110000, 384)
+    validation.assert_called_once_with(7200000, 144)
+    assert fit.call_args.args[1:] == ([1, 2, 3], [4])
+    assert fit.call_args.kwargs == {"steps": 600, "lr": 0.00015, "noise_scale": 1.0}
+    assert not (tmp_path / "rough_edits.pt").exists()
+    output = tmp_path / "rough_ball.pt"
+    previous = output.read_bytes()
+    with pytest.raises(FileExistsError):
+        training.main(["--ball"])
+    assert output.read_bytes() == previous
+    fit.assert_called_once()
+
+
+def test_repeat_ball_training(monkeypatch):
+    import torch
+    import reinforce_rough
+    from train_edits import ball_groups, create_rough_policy, flatten, mixed_groups
+
+    model = create_rough_policy().eval()
+    levels = flatten(ball_groups(7620000, 2))
+    validation = flatten(mixed_groups(7630000, 2))
+    updates = []
+    update = reinforce_rough.update
+
+    def record_update(network, optimizer, batch, scale):
+        update(network, optimizer, batch, scale)
+        updates.append(torch.cat([p.detach().flatten() for p in network.parameters()]))
+
+    monkeypatch.setattr(reinforce_rough, "update", record_update)
+    with torch.random.fork_rng(devices=[]):
+        first = reinforce_rough.train(model, levels, validation, steps=3)
+        torch.rand(100)
+        second = reinforce_rough.train(model, levels, validation, steps=3)
+
+    assert len(updates) == 6
+    assert not torch.equal(updates[0], updates[2])
+    for i in range(3):
+        assert torch.equal(updates[i], updates[i + 3])
+    assert first[1:] == second[1:]
+    for key, value in first[0].items():
+        assert torch.equal(value, second[0][key])

@@ -64,11 +64,15 @@ def train_edits(output, steps=400, focus_ball=False):
     return step, scores
 
 
-if __name__ == "__main__":
-    torch.set_num_threads(2)
+def main(args=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--ball", action="store_true", help="Focus on changes to ball height")
-    if parser.parse_args().ball:
+    if parser.parse_args(args).ball:
         train_edits(Path("rough_ball.pt"), steps=600, focus_ball=True)
     else:
         train_edits(Path("rough_edits.pt"))
+
+
+if __name__ == "__main__":
+    torch.set_num_threads(2)
+    main()
