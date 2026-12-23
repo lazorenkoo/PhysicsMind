@@ -296,3 +296,49 @@ def test_recovery_symmetry_after_edits(recovery_files, index):
     for features, action in zip(inputs, actions, strict=True):
         torch.testing.assert_close(features, expected)
         torch.testing.assert_close(action, actions[0])
+
+
+def test_precision_priority(recovery_files):
+    original, varied, _, _, _, recovery = recovery_files
+    precision = original.with_name("rough_precision.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.6)
+    torch.save(model.state_dict(), precision)
+
+    auto = load_rough_policy(original, varied)
+    explicit = load_rough_policy(precision, varied)
+    previous = load_rough_policy(recovery, varied)
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert previous.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    assert not any(module.training for module in auto.modules())
+    for name, value in auto.specialist.state_dict().items():
+        assert torch.equal(value, model.state_dict()[name])
+    level = mechanism_level(9800000, "combo", "rough")
+    assert propose_move(auto, level) == propose_move(explicit, level)
+    assert propose_move(auto, Level()) == propose_move(previous, Level())
+
+
+@pytest.mark.parametrize("failure", ["empty", "wrong shape", "nan", "infinite"])
+def test_precision_fallback(recovery_files, failure):
+    original, varied, _, _, _, recovery = recovery_files
+    precision = original.with_name("rough_precision.pt")
+    if failure == "empty":
+        precision.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(create_policy().state_dict(), precision)
+    else:
+        model = create_rough_policy()
+        value = float("nan") if failure == "nan" else float("inf")
+        with torch.no_grad():
+            model[0].weight[0, 0] = value
+        torch.save(model.state_dict(), precision)
+
+    with pytest.raises(ValueError, match="rough_precision.pt"):
+        load_rough_policy(precision, varied)
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
+    recovery.write_bytes(b"")
+    fallback = load_rough_policy(original, varied)
+    assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.4] * 3)
