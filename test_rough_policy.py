@@ -208,3 +208,59 @@ def test_combined_prediction_after_edits(combined_files):
         for scene in (level, combined_edit(level, 48), level):
             assert propose_move(auto, scene) == propose_move(explicit, scene)
     assert len(calls) == 3
+
+
+@pytest.fixture
+def recovery_files(combined_files):
+    original, varied, refined, ball, combined = combined_files
+    recovery = original.with_name("rough_recovery.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.5)
+    torch.save(model.state_dict(), recovery)
+    return original, varied, refined, ball, combined, recovery
+
+
+def test_prefer_recovery(recovery_files):
+    original, varied, refined, ball, combined, recovery = recovery_files
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
+    assert not any(module.training for module in auto.modules())
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    versions = [(refined, 0.2), (ball, 0.3), (combined, 0.4), (recovery, 0.5)]
+    for path, bias in versions:
+        explicit = load_rough_policy(path, varied)
+        assert explicit.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        assert propose_move(auto, Level()) == propose_move(explicit, Level())
+
+
+@pytest.mark.parametrize("failure", ["empty", "wrong shape", "infinite"])
+def test_recovery_fallback(recovery_files, failure):
+    original, varied, _, _, combined, recovery = recovery_files
+    if failure == "empty":
+        recovery.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(create_policy().state_dict(), recovery)
+    else:
+        model = create_rough_policy()
+        with torch.no_grad():
+            model[-1].bias.fill_(float("inf"))
+        torch.save(model.state_dict(), recovery)
+    with pytest.raises(ValueError, match="rough_recovery.pt"):
+        load_rough_policy(recovery, varied)
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.4] * 3)
+    combined.write_bytes(b"")
+    fallback = load_rough_policy(original, varied)
+    assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.3] * 3)
+
+
+def test_recovery_stays_in_model_directory(rough_files, tmp_path, monkeypatch):
+    original, varied, _ = rough_files
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    torch.save(create_rough_policy().state_dict(), "rough_recovery.pt")
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.2] * 3)
