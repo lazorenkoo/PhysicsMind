@@ -58,3 +58,28 @@ def test_combined_training(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         training.train_combined(output)
     fit.assert_called_once()
+
+
+def test_compare_combined(monkeypatch, capsys):
+    import compare_combined as comparison
+
+    groups = {
+        "target": [0, 1],
+        "spring": [2, 2],
+        "ball": [3, 1],
+        "unchanged": [3, 3],
+        "combined": [0, 1, 1, 1],
+    }
+
+    def counts(reference, candidate, levels):
+        assert (reference, candidate) == ("old", "new")
+        return [levels.count(i) for i in range(4)]
+
+    monkeypatch.setattr(comparison, "paired_counts", counts)
+    results = comparison.compare_groups("old", "new", groups)
+    assert results["single"] == [1, 2, 2, 1]
+    assert results["unchanged"] == [0, 0, 0, 2]
+    assert results["combined"] == [1, 3, 0, 0]
+    output = capsys.readouterr().out
+    assert "Single edit levels 6 Ball 3 Combined 3" in output
+    assert "combined levels 4 Ball 0 Combined 3" in output
