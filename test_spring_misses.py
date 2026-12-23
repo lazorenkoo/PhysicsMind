@@ -56,3 +56,31 @@ def test_train_recovery(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         training.train_recovery(output)
     fit.assert_called_once()
+
+
+def test_recovery_totals(monkeypatch, capsys):
+    import compare_combined
+    from compare_recovery import compare_recovery
+
+    groups = {
+        "target": [0, 3],
+        "spring": [1, 1],
+        "ball": [2, 3],
+        "combined": [0, 1, 3, 3],
+        "unchanged": [2, 2],
+    }
+
+    def counts(reference, candidate, levels):
+        assert reference == "old"
+        assert candidate == "new"
+        return [levels.count(i) for i in range(4)]
+
+    monkeypatch.setattr(compare_combined, "paired_counts", counts)
+    edited, total = compare_recovery("old", "new", groups)
+    assert edited == [2, 3, 1, 4]
+    assert total == [2, 3, 3, 4]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("target levels 2 Combined 1 Recovery 1")
+    assert lines[-3].startswith("Single edit levels 6 Combined 3 Recovery 4")
+    assert lines[-2].startswith("All edits levels 10 Combined 5 Recovery 7")
+    assert lines[-1].startswith("Overall levels 12 Combined 7 Recovery 7")

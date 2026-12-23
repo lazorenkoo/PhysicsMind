@@ -6,15 +6,15 @@ from paired_benchmark import paired_counts, report
 from policy import load_rough_policy
 
 
-def compare_groups(reference, candidate, groups):
+def compare_groups(reference, candidate, groups, labels=("Ball", "Combined")):
     results = {}
     for name in ("target", "spring", "ball", "unchanged", "combined"):
         counts = paired_counts(reference, candidate, groups[name])
         results[name] = counts
-        report(name, counts, "Ball", "Combined")
+        report(name, counts, *labels)
     singles = [results[name] for name in ("target", "spring", "ball")]
     results["single"] = [sum(column) for column in zip(*singles, strict=True)]
-    report("Single edit", results["single"], "Ball", "Combined")
+    report("Single edit", results["single"], *labels)
     return results
 
 
