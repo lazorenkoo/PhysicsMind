@@ -146,3 +146,65 @@ def test_ball_weight_fallback(rough_files, failure):
     assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
     with pytest.raises(ValueError, match="rough_ball.pt"):
         load_rough_policy(ball, varied)
+
+
+@pytest.fixture
+def combined_files(rough_files):
+    original, varied, refined = rough_files
+    ball = original.with_name("rough_ball.pt")
+    combined = original.with_name("rough_combined.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.3)
+        torch.save(model.state_dict(), ball)
+        model[-1].bias.fill_(0.4)
+        torch.save(model.state_dict(), combined)
+    return original, varied, refined, ball, combined
+
+
+def test_prefer_combined(combined_files):
+    original, varied, refined, ball, combined = combined_files
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.4] * 3)
+    for path, bias in ((refined, 0.2), (ball, 0.3), (combined, 0.4)):
+        explicit = load_rough_policy(path, varied)
+        assert explicit.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        assert propose_move(auto, Level()) == propose_move(explicit, Level())
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+
+
+@pytest.mark.parametrize("failure", ["empty", "wrong shape", "nan"])
+def test_combined_fallback(combined_files, failure):
+    original, varied, refined, ball, combined = combined_files
+    if failure == "empty":
+        combined.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(create_policy().state_dict(), combined)
+    else:
+        model = create_rough_policy()
+        with torch.no_grad():
+            model[0].weight.fill_(float("nan"))
+        torch.save(model.state_dict(), combined)
+    with pytest.raises(ValueError, match="rough_combined.pt"):
+        load_rough_policy(combined, varied)
+    for path, bias in ((ball, 0.3), (refined, 0.2)):
+        auto = load_rough_policy(original, varied)
+        assert auto.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        path.write_bytes(b"")
+    fallback = load_rough_policy(original, varied)
+    assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+
+
+def test_combined_prediction_after_edits(combined_files):
+    from combined_edits import combined_edit
+
+    original, varied, _, _, combined = combined_files
+    auto = load_rough_policy(original, varied)
+    explicit = load_rough_policy(combined, varied)
+    level = mechanism_level(8300000, "combo", "rough")
+    calls = []
+    with auto.specialist.register_forward_hook(lambda *_: calls.append(1)):
+        for scene in (level, combined_edit(level, 48), level):
+            assert propose_move(auto, scene) == propose_move(explicit, scene)
+    assert len(calls) == 3
