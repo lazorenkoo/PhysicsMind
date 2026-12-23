@@ -1,5 +1,7 @@
 from unittest.mock import Mock, call
 
+import pytest
+
 import spring_misses as misses
 
 
@@ -23,3 +25,34 @@ def test_spring_training_preserves_groups(monkeypatch):
     assert training == [1, 2, 3, 4, 5, 2]
     assert groups == {"combined": [1, 2, 3], "unchanged": [4, 5]}
     assert recovered.call_count == 2
+
+
+def test_train_recovery(tmp_path, monkeypatch):
+    import torch
+    import train_recovery as training
+
+    output = tmp_path / "rough_recovery.pt"
+    current, previous = Mock(), Mock()
+    load = Mock(side_effect=[current, previous])
+    groups = Mock(side_effect=[{"spring": [1, 2]}, {"ball": [3]}])
+    select = Mock(return_value=[1, 2, 1])
+    state = training.create_rough_policy().state_dict()
+    fit = Mock(return_value=(state, 120, 1))
+    monkeypatch.setattr(training, "load_rough_policy", load)
+    monkeypatch.setattr(training, "combined_groups", groups)
+    monkeypatch.setattr(training, "spring_training", select)
+    monkeypatch.setattr(training, "train", fit)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value={"ball": 1}))
+
+    assert training.train_recovery(output) == (120, {"ball": 1})
+    assert load.call_args_list == [call("rough_combined.pt", "varied_policy.pt"),
+                                   call("rough_ball.pt", "varied_policy.pt")]
+    assert groups.call_args_list == [call(8500000, 384), call(8600000, 128)]
+    select.assert_called_once_with(current, previous, {"spring": [1, 2]})
+    fit.assert_called_once_with(current.specialist, [1, 2, 1], [3],
+                                steps=400, lr=0.00007, noise_scale=0.7)
+    saved = torch.load(output, weights_only=True)
+    assert all(torch.equal(value, saved[key]) for key, value in state.items())
+    with pytest.raises(FileExistsError):
+        training.train_recovery(output)
+    fit.assert_called_once()
