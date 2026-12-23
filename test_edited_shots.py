@@ -166,3 +166,23 @@ def test_combined_changes():
                 assert abs(after.walls[1].spring_height - before.walls[1].spring_height) == 20
             else:
                 assert after.walls == before.walls
+
+
+@pytest.mark.parametrize("name", ["ball", "target", "combined"])
+def test_confirmed_edits(name):
+    from compare_confirmed import confirmed_levels
+    from compare_shifts import shifted_groups
+    from mechanics import mechanism_example
+    from physics import WIDTH, Platform, can_place, simulate
+
+    start = 7610000
+    count = 12
+    offset = ("ball", "target", "combined").index(name) * count
+    expected = []
+    for i, level in enumerate(shifted_groups(start, count)[name]):
+        _, move = mechanism_example(start + offset + i, "combo", "rough")
+        if i % 2:
+            move = Platform(WIDTH - move.x, move.y, -move.angle)
+        if can_place(level, move) and simulate(level, move).hit:
+            expected.append(level)
+    assert confirmed_levels(start + offset, count, name) == expected

@@ -18,21 +18,25 @@ def shift_x(level, name, distance):
     raise ValueError("Horizontal shift outside level")
 
 
+def horizontal_edit(level, name, i):
+    direction = 1 if i % 4 < 2 else -1
+    distance = (10, 25, 40)[(i // 4) % 3]
+    if name == "combined":
+        changed = shift_x(level, "ball", direction * distance)
+        changed = apply_edit(changed, "target", 25 if i % 8 < 4 else -25)
+        changed = apply_edit(changed, "spring", 1 if i % 16 < 8 else -1)
+    else:
+        changed = shift_x(level, name, direction * distance)
+    return changed
+
+
 def shifted_groups(start, count):
     groups = {}
     for index, name in enumerate(("ball", "target", "combined")):
         levels = rough_levels(start + index * count, count)
         edited = []
         for i, level in enumerate(levels):
-            direction = 1 if i % 4 < 2 else -1
-            distance = (10, 25, 40)[(i // 4) % 3]
-            if name == "combined":
-                changed = shift_x(level, "ball", direction * distance)
-                changed = apply_edit(changed, "target", 25 if i % 8 < 4 else -25)
-                changed = apply_edit(changed, "spring", 1 if i % 16 < 8 else -1)
-            else:
-                changed = shift_x(level, name, direction * distance)
-            edited.append(changed)
+            edited.append(horizontal_edit(level, name, i))
         groups[name] = edited
     return groups
 
