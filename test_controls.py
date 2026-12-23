@@ -833,3 +833,62 @@ def test_rough_edit_and_undo(monkeypatch, tmp_path):
     assert scenes[4] == scenes[14] == level
     assert scenes[9].walls[0].surface != "rough"
     assert scenes[9].walls[1] == level.walls[1]
+
+
+def test_recovery_level_load_and_undo(monkeypatch, tmp_path):
+    import policy
+    from combined_edits import combined_edit
+    from rough_policy import create_rough_policy, rough_features
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(tmp_path / "game.py"))
+    torch.save(policy.create_policy().state_dict(), tmp_path / "varied_policy.pt")
+    torch.save(create_rough_policy().state_dict(), tmp_path / "rough_policy.pt")
+    network = create_rough_policy()
+    with torch.no_grad():
+        network[-1].bias.fill_(0.25)
+    torch.save(network.state_dict(), tmp_path / "rough_recovery.pt")
+    original = game.mechanism_level(4400002, "combo", "rough")
+    changed = combined_edit(original, 48)
+    path = tmp_path / "custom_levels" / "changed.json"
+    path.parent.mkdir()
+    game.save_level(path, changed, Platform(150, 160, -9), draft=True)
+    restored, _ = game.load_level(path)
+    assert restored.ball != original.ball
+    assert restored.target != original.target
+    assert restored.walls[1].spring_height != original.walls[1].spring_height
+
+    inputs = []
+    load = policy.load_rough_policy
+
+    def capture(model, args, output):
+        inputs.append(args[0].clone())
+
+    def observe(*args, **kwargs):
+        loaded = load(*args, **kwargs)
+        assert torch.equal(loaded.specialist[-1].bias, network[-1].bias)
+        loaded.specialist.register_forward_hook(capture)
+        return loaded
+
+    loader = Mock(side_effect=observe)
+    monkeypatch.setattr(policy, "load_rough_policy", loader)
+
+    def key(code, mod=0):
+        return pygame.event.Event(pygame.KEYDOWN, key=code, mod=mod)
+
+    shoot = key(pygame.K_a)
+    reset = key(pygame.K_r)
+    edit = key(pygame.K_e)
+    events = [key(pygame.K_TAB)] + [key(pygame.K_j, pygame.KMOD_SHIFT)] * 3
+    events += [shoot, reset, edit, key(pygame.K_l), edit, shoot, reset, edit,
+               key(pygame.K_z, pygame.KMOD_CTRL), edit, shoot]
+    frames = [[event] for event in events] + [[pygame.event.Event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    game.main()
+
+    loader.assert_called_once()
+    assert len(inputs) == 3
+    assert torch.equal(inputs[0], torch.tensor([rough_features(original)]))
+    assert torch.equal(inputs[1], torch.tensor([rough_features(restored)]))
+    assert torch.equal(inputs[0], inputs[2])
