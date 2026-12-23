@@ -46,3 +46,30 @@ def test_precision_keeps_weights(tmp_path):
     with pytest.raises(FileExistsError):
         train_precision(output)
     assert output.read_bytes() == b"existing"
+
+
+def test_precision_comparison(monkeypatch, capsys):
+    from collections import Counter
+    import compare_precision as comparison
+
+    spring = "miss after spring"
+    groups = {
+        "target": [(spring, "hit")],
+        "spring": [("hit", spring)],
+        "ball": [("invalid", "hit")],
+        "combined": [(spring, "hit"), ("hit", "hit"), (spring, spring)],
+        "unchanged": [("hit", "hit")],
+    }
+
+    def transitions(old, new, levels):
+        assert (old, new) == ("old", "new")
+        return Counter(levels)
+
+    monkeypatch.setattr(comparison, "transitions", transitions)
+    counts = comparison.compare_precision("old", "new", groups)
+    assert counts == [1, 3, 1, 2]
+    output = capsys.readouterr().out
+    assert "Single edit levels 3 Recovery 1 Precision 2" in output
+    assert "All edits levels 6 Recovery 2 Precision 4" in output
+    assert "Overall levels 7 Recovery 3 Precision 5" in output
+    assert output.endswith("Spring misses 3 2 recovered 2 lost 1\n")

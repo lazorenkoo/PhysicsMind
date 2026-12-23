@@ -17,7 +17,7 @@ def transitions(reference, candidate, levels):
     return changes
 
 
-def summarize(name, changes):
+def summarize(name, changes, labels=("Combined", "Recovery")):
     counts = [0] * 4
     spring = "miss after spring"
     before = after = 0
@@ -27,7 +27,7 @@ def summarize(name, changes):
             before += number
         if new == spring:
             after += number
-    report(name, counts, "Combined", "Recovery")
+    report(name, counts, *labels)
     print("Spring misses", before, after, "recovered", changes[spring, "hit"],
           "lost", changes["hit", spring])
     return counts
