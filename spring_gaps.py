@@ -13,16 +13,22 @@ def miss_gap(level, trajectory):
     return closest + BALL_RADIUS - level.target_radius
 
 
+def spring_gap(policy, level):
+    move = propose_move(policy, level)
+    if move is None:
+        return None
+    result = simulate(level, move, record=True)
+    if result.hit or not result.spring_launches:
+        return None
+    return miss_gap(level, result.trajectory)
+
+
 def spring_gaps(policy, levels):
     counts = Counter()
     for level in levels:
-        move = propose_move(policy, level)
-        if move is None:
+        gap = spring_gap(policy, level)
+        if gap is None:
             continue
-        result = simulate(level, move, record=True)
-        if result.hit or not result.spring_launches:
-            continue
-        gap = miss_gap(level, result.trajectory)
         if gap <= 10:
             counts["within 10"] += 1
         elif gap <= 30:

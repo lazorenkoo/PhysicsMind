@@ -24,3 +24,25 @@ def test_spring_gap_buckets(monkeypatch):
     counts = gaps.spring_gaps(None, [level] * 6)
     assert counts == {"within 10": 1, "10 to 30": 1, "over 30": 1}
     assert predict.call_count == 6
+
+
+def test_repeat_close(monkeypatch):
+    import train_precision as training
+
+    gap = Mock(side_effect=[None, 0, 0.1, 10, 10.1])
+    monkeypatch.setattr(training, "spring_gap", gap)
+    levels = [1, 2, 3, 4, 5]
+    assert training.repeat_close(None, levels) == [1, 2, 3, 4, 5, 3, 4]
+    assert levels == [1, 2, 3, 4, 5]
+    assert gap.call_count == len(levels)
+
+
+def test_precision_keeps_weights(tmp_path):
+    import pytest
+    from train_precision import train_precision
+
+    output = tmp_path / "rough_precision.pt"
+    output.write_bytes(b"existing")
+    with pytest.raises(FileExistsError):
+        train_precision(output)
+    assert output.read_bytes() == b"existing"
