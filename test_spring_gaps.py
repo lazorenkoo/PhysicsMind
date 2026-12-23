@@ -73,3 +73,48 @@ def test_precision_comparison(monkeypatch, capsys):
     assert "All edits levels 6 Recovery 2 Precision 4" in output
     assert "Overall levels 7 Recovery 3 Precision 5" in output
     assert output.endswith("Spring misses 3 2 recovered 2 lost 1\n")
+
+
+def test_precision_saves_best_step(tmp_path, monkeypatch, capsys):
+    from unittest.mock import call
+    import torch
+    import reinforce_rough
+    import train_precision as training
+    from rough_policy import create_rough_policy
+
+    model = create_rough_policy()
+    policy = SimpleNamespace(specialist=model)
+    load = Mock(return_value=policy)
+    groups = Mock(side_effect=[{"ball": [1, 2]}, {"spring": [3, 4]}])
+    gap = Mock(side_effect=[5, None])
+    monkeypatch.setattr(training, "load_rough_policy", load)
+    monkeypatch.setattr(training, "combined_groups", groups)
+    monkeypatch.setattr(training, "spring_gap", gap)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value={"spring": 2}))
+
+    batches = []
+
+    def update(network, optimizer, batch, scale):
+        batches.append(sorted(batch))
+        with torch.no_grad():
+            network[-1].bias.fill_(len(batches))
+
+    def hits(network, levels):
+        assert levels == [3, 4]
+        return 2 if len(batches) in (240, 280) else 1
+
+    monkeypatch.setattr(reinforce_rough, "update", update)
+    monkeypatch.setattr(reinforce_rough, "count_hits", hits)
+    output = tmp_path / "rough_precision.pt"
+    with torch.random.fork_rng(devices=[]):
+        training.train_precision(output)
+
+    load.assert_called_once_with("rough_recovery.pt", "varied_policy.pt")
+    assert groups.call_args_list == [call(9400000, 384), call(9500000, 128)]
+    assert batches == [[1, 1, 2]] * 400
+    assert "Selected 240" in capsys.readouterr().out
+    saved = torch.load(output, weights_only=True)
+    restored = create_rough_policy()
+    restored.load_state_dict(saved)
+    assert restored[-1].bias.tolist() == [240.0] * 3
+    assert all(torch.equal(value, saved[key]) for key, value in model.state_dict().items())
