@@ -83,3 +83,28 @@ def test_compare_combined(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Single edit levels 6 Ball 3 Combined 3" in output
     assert "combined levels 4 Ball 0 Combined 3" in output
+
+
+def test_ball_shift_groups():
+    from compare_heights import ball_shifts
+
+    groups = ball_shifts(8210000, 24)
+    assert sorted(groups) == [-40, -25, -10, 10, 25, 40]
+    for levels in groups.values():
+        assert len(levels) == 4
+        assert sum(level.ball[0] < level.target[0] for level in levels) == 2
+    with pytest.raises(ValueError):
+        ball_shifts(8210000, 13)
+
+
+def test_height_totals(monkeypatch, capsys):
+    import compare_heights as comparison
+
+    groups = {10: [1, 2], -10: [3]}
+    monkeypatch.setattr(comparison, "paired_counts",
+                        lambda a, b, levels: [0, len(levels), 0, 0])
+    assert comparison.compare_heights(None, None, groups) == [0, 3, 0, 0]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("Height -10 levels 1")
+    assert lines[1].startswith("Height +10 levels 2")
+    assert lines[2].startswith("All heights levels 3")
