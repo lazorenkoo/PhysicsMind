@@ -138,3 +138,31 @@ def test_paired_edit_totals(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "Edited levels 3 Refined 1 Ball 1" in output
     assert "Overall levels 4 Refined 2 Ball 2" in output
+
+
+def test_horizontal_boundary():
+    from compare_shifts import shift_x
+    from physics import Level
+
+    level = Level(ball=(15, 450), walls=())
+    assert shift_x(level, "ball", -25).ball == (40, 450)
+    with pytest.raises(ValueError):
+        shift_x(level, "ball", 1000)
+
+
+def test_combined_changes():
+    from compare_shifts import shifted_groups
+
+    groups = shifted_groups(7000500, 4)
+    for index, name in enumerate(("ball", "target", "combined")):
+        originals = rough_levels(7000500 + index * 4, 4)
+        for before, after in zip(originals, groups[name], strict=True):
+            obj = "target" if name == "target" else "ball"
+            assert abs(getattr(before, obj)[0] - getattr(after, obj)[0]) == 10
+            assert after.ball[1] == before.ball[1]
+            assert rough_features(after) is not None
+            if name == "combined":
+                assert abs(after.target[1] - before.target[1]) == 25
+                assert abs(after.walls[1].spring_height - before.walls[1].spring_height) == 20
+            else:
+                assert after.walls == before.walls
