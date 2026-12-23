@@ -27,3 +27,34 @@ def test_combined_groups():
         assert rough_features(changed) is not None
     with pytest.raises(ValueError):
         combined_groups(7700100, 0)
+
+
+def test_combined_training(tmp_path, monkeypatch):
+    from unittest.mock import Mock, call
+    import torch
+    import train_combined as training
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "rough_ball.pt"
+    output = tmp_path / "rough_combined.pt"
+    torch.save(training.create_rough_policy().state_dict(), source)
+    previous = source.read_bytes()
+    groups = Mock(side_effect=[{"combined": [1, 2]}, {"combined": [3]}])
+    weights = training.create_rough_policy().state_dict()
+    fit = Mock(return_value=(weights, 80, 1))
+    scores = {"combined": 1}
+    monkeypatch.setattr(training, "combined_groups", groups)
+    monkeypatch.setattr(training, "train", fit)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value=scores))
+
+    assert training.train_combined(output) == (80, scores)
+    assert groups.call_args_list == [call(7800000, 384), call(7900000, 96)]
+    assert fit.call_args.args[1:] == ([1, 2], [3])
+    assert fit.call_args.kwargs == {"steps": 400, "lr": 0.0001, "noise_scale": 0.8}
+    saved = training.load_weights(training.create_rough_policy(), output)
+    for key, value in saved.state_dict().items():
+        assert torch.equal(value, weights[key])
+    assert source.read_bytes() == previous
+    with pytest.raises(FileExistsError):
+        training.train_combined(output)
+    fit.assert_called_once()
