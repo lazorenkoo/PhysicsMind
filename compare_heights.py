@@ -6,17 +6,21 @@ from paired_benchmark import paired_counts, report
 from policy import load_rough_policy
 
 
-def ball_shifts(start, count):
+def vertical_shifts(start, count, name):
     if count < 12 or count % 12:
         raise ValueError("Expected complete groups of 12 levels")
     groups = {}
     for i, level in enumerate(rough_levels(start, count)):
         distance = (10, 25, 40)[(i // 4) % 3]
         delta = distance if i % 4 < 2 else -distance
-        changed = apply_edit(level, "ball", delta)
-        actual = changed.ball[1] - level.ball[1]
+        changed = apply_edit(level, name, delta)
+        actual = round(getattr(changed, name)[1] - getattr(level, name)[1], 6)
         groups.setdefault(actual, []).append(changed)
     return groups
+
+
+def ball_shifts(start, count):
+    return vertical_shifts(start, count, "ball")
 
 
 def compare_heights(reference, candidate, groups):

@@ -84,3 +84,31 @@ def test_recovery_totals(monkeypatch, capsys):
     assert lines[-3].startswith("Single edit levels 6 Combined 3 Recovery 4")
     assert lines[-2].startswith("All edits levels 10 Combined 5 Recovery 7")
     assert lines[-1].startswith("Overall levels 12 Combined 7 Recovery 7")
+
+
+def test_target_heights():
+    from compare_heights import vertical_shifts
+    from compare_refined import rough_levels
+
+    originals = rough_levels(8910000, 12)
+    groups = vertical_shifts(8910000, 12, "target")
+    assert sum(map(len, groups.values())) == 12
+    for delta, levels in groups.items():
+        assert abs(delta) in (10, 25, 40)
+        for level in levels:
+            before = next(item for item in originals if item.walls == level.walls)
+            assert level.ball == before.ball
+            assert level.target[1] - before.target[1] == pytest.approx(delta)
+
+
+def test_target_misses(monkeypatch, capsys):
+    import compare_targets as comparison
+
+    outcomes = Mock(side_effect=["hit", "hit", "miss after spring", "hit",
+                                 "hit", "invalid", "invalid", "miss after spring"])
+    monkeypatch.setattr(comparison, "shot_outcome", outcomes)
+    groups = {-25: [1, 2], 25: [3, 4]}
+    counts, misses = comparison.compare_targets("old", "new", groups)
+    assert counts == [1, 1, 1, 1]
+    assert misses == [1, 1]
+    assert "All targets levels 4 Combined 2 Recovery 2" in capsys.readouterr().out
