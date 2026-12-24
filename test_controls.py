@@ -892,3 +892,61 @@ def test_recovery_level_load_and_undo(monkeypatch, tmp_path):
     assert torch.equal(inputs[0], torch.tensor([rough_features(original)]))
     assert torch.equal(inputs[1], torch.tensor([rough_features(restored)]))
     assert torch.equal(inputs[0], inputs[2])
+
+
+def run_diagonal_drag(monkeypatch, folder, dx, dy):
+    import policy
+    from rough_policy import rough_features
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(game, "__file__", str(folder / "game.py"))
+    level = game.mechanism_level(4400002, "combo", "rough")
+    x, y = level.ball
+    moved = game.move_object(level, "ball", (x + dx, y + dy))
+    assert moved.ball == (x + dx, y + dy)
+    explicit = policy.load_rough_policy(folder / "rough_diagonal.pt", folder / "varied_policy.pt")
+    load = policy.load_rough_policy
+    inputs = []
+
+    def observe(*args, **kwargs):
+        auto = load(*args, **kwargs)
+        for name, value in auto.specialist.state_dict().items():
+            assert torch.equal(value, explicit.specialist.state_dict()[name])
+        auto.specialist.register_forward_hook(lambda model, args, out: inputs.append(args[0]))
+        return auto
+
+    loader = Mock(side_effect=observe)
+    monkeypatch.setattr(policy, "load_rough_policy", loader)
+    event = pygame.event.Event
+
+    def key(code, mod=0):
+        return event(pygame.KEYDOWN, key=code, mod=mod)
+
+    shoot, reset, edit = key(pygame.K_a), key(pygame.K_r), key(pygame.K_e)
+    events = [key(pygame.K_TAB)] + [key(pygame.K_j, pygame.KMOD_SHIFT)] * 3
+    events += [shoot, reset, edit,
+               event(pygame.MOUSEBUTTONDOWN, button=1, pos=(x, game.HEIGHT - y)),
+               event(pygame.MOUSEMOTION, pos=(x + dx, game.HEIGHT - y)),
+               event(pygame.MOUSEMOTION, pos=(x + dx, game.HEIGHT - y - dy)),
+               event(pygame.MOUSEBUTTONUP, button=1, pos=(x + dx, game.HEIGHT - y - dy)),
+               edit, shoot, reset, edit, key(pygame.K_z, pygame.KMOD_CTRL), edit, shoot]
+    frames = [[item] for item in events] + [[event(pygame.QUIT)]]
+    monkeypatch.setattr(pygame.event, "get", Mock(side_effect=frames))
+    game.main()
+
+    loader.assert_called_once()
+    assert len(inputs) == 3
+    for features, scene in zip(inputs, (level, moved, level), strict=True):
+        torch.testing.assert_close(features, torch.tensor([rough_features(scene)]))
+
+
+@pytest.mark.parametrize("dx, dy", [(25, -40), (-15, 21)])
+def test_diagonal_drag_and_undo(monkeypatch, tmp_path, dx, dy):
+    import policy
+    from rough_policy import create_rough_policy
+
+    torch.save(policy.create_policy().state_dict(), tmp_path / "varied_policy.pt")
+    for filename in ("rough_policy.pt", "rough_precision.pt", "rough_diagonal.pt"):
+        torch.save(create_rough_policy().state_dict(), tmp_path / filename)
+    run_diagonal_drag(monkeypatch, tmp_path, dx, dy)
