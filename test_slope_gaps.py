@@ -88,3 +88,28 @@ def test_lowered_checkpoint(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         lowered.train_lowered(output)
     fit.assert_called_once()
+
+
+def test_low_start_totals(monkeypatch, capsys):
+    from collections import Counter
+    import compare_low_starts as comparison
+
+    slope = Wall((300, 240), (460, 180), "rough")
+    low = Level(ball=(80, 400), walls=(slope,))
+    high = replace(low, ball=(80, 460))
+    near = replace(low, ball=(150, 400))
+    miss = "miss after spring"
+    outcomes = {low: (miss, "hit"), high: ("hit", "hit"), near: ("hit", miss)}
+
+    def changes(reference, candidate, scenes):
+        assert (reference, candidate) == ("old", "new")
+        return Counter(outcomes[level] for level in scenes)
+
+    monkeypatch.setattr(comparison, "transitions", changes)
+    levels = [low, high, near, low]
+    counts = comparison.compare_low_starts("old", "new", levels)
+    assert counts == [0, 2, 1, 1]
+    output = capsys.readouterr().out
+    assert "low far levels 2 Diagonal 0 Lowered 2" in output
+    assert "Low starts levels 4 Diagonal 2 Lowered 3" in output
+    assert output.endswith("Spring misses 2 1 recovered 2 lost 1\n")
