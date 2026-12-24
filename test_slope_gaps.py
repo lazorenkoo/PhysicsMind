@@ -24,3 +24,34 @@ def test_gap_boundaries():
     assert groups["high", "far"] == [levels[1]]
     assert groups["low", "near"] == [levels[2]]
     assert groups["high", "near"] == [levels[3]]
+
+
+def test_lowered_balance(monkeypatch):
+    import pytest
+    import lowered_training as training
+
+    right = Level(ball=(100, 400), target=(700, 200), walls=())
+    left = mirror_level(right)
+    invalid = replace(right, ball=(110, 400))
+    monkeypatch.setattr(training, "rough_features", lambda level: None if level is invalid else [1])
+    pool = {dx: [invalid, right, right, left] for dx in training.DISTANCES}
+    assert training.select_lowered(pool, 1) == [right, left] * 6
+    with pytest.raises(ValueError, match="Too few"):
+        training.select_lowered(pool, 2)
+
+
+def test_lowered_split(monkeypatch):
+    from unittest.mock import Mock
+    import lowered_training as training
+
+    pool = Mock(return_value={})
+    select = Mock(return_value=[1])
+    mixed = Mock(return_value={"diagonal": [2]})
+    monkeypatch.setattr(training, "lowered_groups", pool)
+    monkeypatch.setattr(training, "select_lowered", select)
+    monkeypatch.setattr(training, "training_groups", mixed)
+    groups = training.low_training_groups(10900000, 12)
+    assert groups == {"diagonal": [2], "lowered": [1]}
+    pool.assert_called_once_with(10900000, 1752, drop=40)
+    select.assert_called_once_with({}, 144)
+    mixed.assert_called_once_with(10901752, 12)
