@@ -894,7 +894,7 @@ def test_recovery_level_load_and_undo(monkeypatch, tmp_path):
     assert torch.equal(inputs[0], inputs[2])
 
 
-def run_diagonal_drag(monkeypatch, folder, dx, dy):
+def run_diagonal_drag(monkeypatch, folder, dx, dy, expected="rough_diagonal.pt"):
     import policy
     from rough_policy import rough_features
 
@@ -905,15 +905,20 @@ def run_diagonal_drag(monkeypatch, folder, dx, dy):
     x, y = level.ball
     moved = game.move_object(level, "ball", (x + dx, y + dy))
     assert moved.ball == (x + dx, y + dy)
-    explicit = policy.load_rough_policy(folder / "rough_diagonal.pt", folder / "varied_policy.pt")
+    explicit = policy.load_rough_policy(folder / expected, folder / "varied_policy.pt")
     load = policy.load_rough_policy
     inputs = []
+    predictions = []
+
+    def record(model, args, output):
+        inputs.append(args[0])
+        predictions.append(output)
 
     def observe(*args, **kwargs):
         auto = load(*args, **kwargs)
         for name, value in auto.specialist.state_dict().items():
             assert torch.equal(value, explicit.specialist.state_dict()[name])
-        auto.specialist.register_forward_hook(lambda model, args, out: inputs.append(args[0]))
+        auto.specialist.register_forward_hook(record)
         return auto
 
     loader = Mock(side_effect=observe)
@@ -936,7 +941,11 @@ def run_diagonal_drag(monkeypatch, folder, dx, dy):
     game.main()
 
     loader.assert_called_once()
-    assert len(inputs) == 3
+    assert len(inputs) == len(predictions) == 3
+    with torch.inference_mode():
+        for features, prediction in zip(inputs, predictions, strict=True):
+            torch.testing.assert_close(prediction, explicit.specialist(features))
+    torch.testing.assert_close(predictions[0], predictions[2])
     for features, scene in zip(inputs, (level, moved, level), strict=True):
         torch.testing.assert_close(features, torch.tensor([rough_features(scene)]))
 
@@ -950,3 +959,33 @@ def test_diagonal_drag_and_undo(monkeypatch, tmp_path, dx, dy):
     for filename in ("rough_policy.pt", "rough_precision.pt", "rough_diagonal.pt"):
         torch.save(create_rough_policy().state_dict(), tmp_path / filename)
     run_diagonal_drag(monkeypatch, tmp_path, dx, dy)
+
+
+@pytest.mark.parametrize("failure, expected", [
+    (None, "rough_lowered.pt"),
+    ("empty", "rough_diagonal.pt"),
+    ("wrong shape", "rough_diagonal.pt"),
+    ("nan", "rough_diagonal.pt"),
+])
+def test_lowered_drag_and_undo(monkeypatch, tmp_path, failure, expected):
+    import policy
+    from rough_policy import create_rough_policy
+
+    varied = policy.create_policy().state_dict()
+    torch.save(varied, tmp_path / "varied_policy.pt")
+    for filename in ("rough_policy.pt", "rough_diagonal.pt"):
+        torch.save(create_rough_policy().state_dict(), tmp_path / filename)
+    path = tmp_path / "rough_lowered.pt"
+    if failure == "empty":
+        path.write_bytes(b"")
+    elif failure == "wrong shape":
+        torch.save(varied, path)
+    else:
+        network = create_rough_policy()
+        if failure == "nan":
+            with torch.no_grad():
+                network[-1].bias.fill_(float("nan"))
+        torch.save(network.state_dict(), path)
+    previous = path.read_bytes()
+    run_diagonal_drag(monkeypatch, tmp_path, -25, -40, expected)
+    assert path.read_bytes() == previous
