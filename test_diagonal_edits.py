@@ -87,3 +87,25 @@ def test_train_diagonal(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         training.train_diagonal(output)
     fit.assert_called_once()
+
+
+def test_compare_offsets(monkeypatch, capsys):
+    from unittest.mock import Mock
+    import compare_diagonal as comparison
+
+    groups = {
+        (-10, 25): [0, 3],
+        (-10, -40): [1, 1, 2],
+        (40, 25): [2],
+    }
+    paired = Mock(side_effect=lambda old, new, levels: [levels.count(i) for i in range(4)])
+    monkeypatch.setattr(comparison, "paired_counts", paired)
+    by_x, by_y, total = comparison.compare_offsets("old", "new", groups)
+    assert paired.call_count == len(groups)
+    assert by_x == {-10: [1, 2, 1, 1], 40: [0, 0, 1, 0]}
+    assert by_y == {-40: [0, 2, 1, 0], 25: [1, 0, 1, 1]}
+    assert total == [1, 2, 2, 1]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("dx -10 levels 5 Precision 2 Diagonal 3")
+    assert lines[2].startswith("dy -40 levels 3 Precision 1 Diagonal 2")
+    assert lines[-1].startswith("All diagonals levels 6 Precision 3 Diagonal 3")
