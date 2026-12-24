@@ -56,3 +56,34 @@ def test_diagonal_training_split(monkeypatch):
     select.assert_called_once_with({}, 24)
     with pytest.raises(ValueError):
         training.training_groups(10000000, 0)
+
+
+def test_train_diagonal(tmp_path, monkeypatch):
+    from unittest.mock import Mock, call
+    import torch
+    import train_diagonal as training
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "rough_precision.pt"
+    output = tmp_path / "rough_diagonal.pt"
+    torch.save(training.create_rough_policy().state_dict(), source)
+    previous = source.read_bytes()
+    groups = Mock(side_effect=[{"diagonal": [1]}, {"diagonal": [2], "ball": [3]}])
+    weights = training.create_rough_policy().state_dict()
+    fit = Mock(return_value=(weights, 80, 1))
+    scores = {"diagonal": 1}
+    monkeypatch.setattr(training, "training_groups", groups)
+    monkeypatch.setattr(training, "train", fit)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value=scores))
+
+    assert training.train_diagonal(output) == (80, scores)
+    assert groups.call_args_list == [call(10100000, 8), call(10000000, 24)]
+    assert fit.call_args.args[1:] == ([2, 3], [1])
+    assert fit.call_args.kwargs == {"steps": 480, "lr": 0.00007, "noise_scale": 0.7}
+    saved = training.load_weights(training.create_rough_policy(), output)
+    for key, value in saved.state_dict().items():
+        assert torch.equal(value, weights[key])
+    assert source.read_bytes() == previous
+    with pytest.raises(FileExistsError):
+        training.train_diagonal(output)
+    fit.assert_called_once()
