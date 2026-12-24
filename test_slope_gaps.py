@@ -113,3 +113,30 @@ def test_low_start_totals(monkeypatch, capsys):
     assert "low far levels 2 Diagonal 0 Lowered 2" in output
     assert "Low starts levels 4 Diagonal 2 Lowered 3" in output
     assert output.endswith("Spring misses 2 1 recovered 2 lost 1\n")
+
+
+def test_drop_comparison(monkeypatch, capsys):
+    from collections import Counter
+    from unittest.mock import Mock, call
+    import compare_drops as comparison
+
+    generate = Mock(side_effect=[{-10: [1], 10: [2]}, {25: [3]}])
+    changes = Mock(side_effect=[Counter({("hit", "hit"): 2}),
+                                Counter({("miss after spring", "hit"): 1})])
+    monkeypatch.setattr(comparison, "lowered_groups", generate)
+    monkeypatch.setattr(comparison, "transitions", changes)
+    counts = comparison.compare_drops("old", "new", 11400000, 12, (30, 45))
+    assert generate.call_args_list == [call(11400000, 12, drop=30),
+                                       call(11400012, 12, drop=45)]
+    assert changes.call_args_list == [call("old", "new", [1, 2]), call("old", "new", [3])]
+    assert counts == [0, 1, 0, 2]
+    assert "All drops levels 3 Diagonal 2 Lowered 3" in capsys.readouterr().out
+
+
+def test_invalid_drops():
+    import pytest
+    from compare_drops import compare_drops
+
+    for drops in ((), (30, 30)):
+        with pytest.raises(ValueError, match="distinct drops"):
+            compare_drops(None, None, 11400000, 12, drops)
