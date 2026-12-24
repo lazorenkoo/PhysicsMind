@@ -161,3 +161,27 @@ def test_custom_diagonal_offsets():
 def test_invalid_diagonal_offsets(offsets):
     with pytest.raises(ValueError, match="diagonal offsets"):
         diagonal_groups(10610000, 2, offsets=offsets)
+
+
+def test_away_groups(monkeypatch):
+    from unittest.mock import Mock, call
+    import away_shifts as away
+
+    generate = Mock(return_value={-40: [1, 2], 40: [3]})
+    monkeypatch.setattr(away, "lowered_groups", generate)
+    groups = away.away_groups(10700000, 2)
+    assert groups == {(-40, dy): [1, 2] for dy in away.AWAY}
+    assert generate.call_args_list == [
+        call(10700000 + i * 28, 28, away.AWAY, -dy)
+        for i, dy in enumerate(away.AWAY)
+    ]
+    with pytest.raises(ValueError):
+        away.away_groups(10700000, 0)
+
+
+@pytest.mark.parametrize("distances, drop", [((), 10), ((0,), 40), ((-10,), -25)])
+def test_invalid_lowered_offsets(distances, drop):
+    from lowered_ball import lowered_groups
+
+    with pytest.raises(ValueError):
+        lowered_groups(10710000, 12, distances, drop)

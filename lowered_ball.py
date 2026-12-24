@@ -11,17 +11,20 @@ from policy import load_rough_policy
 from recovery_outcomes import summarize, transitions
 
 
-def lowered_groups(start, count):
-    if count < 1 or count % (2 * len(DISTANCES)):
-        raise ValueError("Expected complete blocks of 12 levels")
+def lowered_groups(start, count, distances=DISTANCES, drop=40):
+    if not distances or drop <= 0 or 0 in distances:
+        raise ValueError("Expected horizontal shifts and a positive drop")
+    block = 2 * len(distances)
+    if count < 1 or count % block:
+        raise ValueError(f"Expected complete blocks of {block} levels")
     groups = {}
     for i, level in enumerate(rough_levels(start, count)):
         x, y = level.ball
         direction = 1 if level.target[0] > x else -1
-        distance = DISTANCES[(i // 2) % len(DISTANCES)]
+        distance = distances[(i // 2) % len(distances)]
         shifted = shift_x(level, "ball", direction * distance)
-        changed = apply_edit(shifted, "ball", -40)
-        if changed.ball[1] != y - 40:
+        changed = apply_edit(shifted, "ball", -drop)
+        if changed.ball[1] != y - drop:
             continue
         actual = direction * (changed.ball[0] - x)
         groups.setdefault(actual, []).append(changed)
