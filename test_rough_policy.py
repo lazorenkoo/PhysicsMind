@@ -321,7 +321,7 @@ def test_precision_priority(recovery_files):
 
 
 @pytest.mark.parametrize("failure", ["empty", "wrong shape", "nan", "infinite"])
-@pytest.mark.parametrize("filename", ["rough_precision.pt", "rough_diagonal.pt"])
+@pytest.mark.parametrize("filename", ["rough_precision.pt", "rough_diagonal.pt", "rough_lowered.pt"])
 def test_recent_weight_fallback(recovery_files, failure, filename):
     original, varied, _, _, _, recovery = recovery_files
     candidate = original.with_name(filename)
@@ -380,3 +380,38 @@ def test_diagonal_uses_last_valid_weights(diagonal_files):
     precision.write_bytes(b"")
     auto = load_rough_policy(original, varied)
     assert auto.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
+
+
+def test_lowered_priority(diagonal_files):
+    original, varied, _, precision, diagonal = diagonal_files
+    lowered = original.with_name("rough_lowered.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.8)
+    torch.save(model.state_dict(), lowered)
+
+    auto = load_rough_policy(original, varied)
+    explicit = load_rough_policy(lowered, varied)
+    previous = load_rough_policy(diagonal, varied)
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert previous.specialist[-1].bias.tolist() == pytest.approx([0.7] * 3)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    assert not any(module.training for module in auto.modules())
+    for name, value in auto.specialist.state_dict().items():
+        assert torch.equal(value, model.state_dict()[name])
+    level = mechanism_level(11500000, "combo", "rough")
+    x, y = level.ball
+    moved = replace(level, ball=(x + 25, y - 40))
+    assert propose_move(auto, moved) == propose_move(explicit, moved)
+    assert propose_move(auto, Level()) == propose_move(previous, Level())
+
+
+def test_lowered_fallback_order(diagonal_files):
+    original, varied, _, precision, diagonal = diagonal_files
+    lowered = original.with_name("rough_lowered.pt")
+    for path, bias in ((lowered, 0.7), (diagonal, 0.6), (precision, 0.5)):
+        path.write_bytes(b"")
+        auto = load_rough_policy(original, varied)
+        assert auto.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        with pytest.raises(ValueError, match=path.name):
+            load_rough_policy(path, varied)
