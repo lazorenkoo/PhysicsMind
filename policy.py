@@ -165,8 +165,8 @@ def load_policy(path):
 def load_specialist(path, prefer_refined):
     path = Path(path)
     if prefer_refined and path.name == "rough_policy.pt":
-        versions = ("rough_precision.pt", "rough_recovery.pt", "rough_combined.pt",
-                    "rough_ball.pt", "rough_refined.pt")
+        versions = ("rough_diagonal.pt", "rough_precision.pt", "rough_recovery.pt",
+                    "rough_combined.pt", "rough_ball.pt", "rough_refined.pt")
         for name in versions:
             candidate = path.with_name(name)
             if candidate.is_file():

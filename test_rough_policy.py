@@ -321,24 +321,62 @@ def test_precision_priority(recovery_files):
 
 
 @pytest.mark.parametrize("failure", ["empty", "wrong shape", "nan", "infinite"])
-def test_precision_fallback(recovery_files, failure):
+@pytest.mark.parametrize("filename", ["rough_precision.pt", "rough_diagonal.pt"])
+def test_recent_weight_fallback(recovery_files, failure, filename):
     original, varied, _, _, _, recovery = recovery_files
-    precision = original.with_name("rough_precision.pt")
+    candidate = original.with_name(filename)
     if failure == "empty":
-        precision.write_bytes(b"")
+        candidate.write_bytes(b"")
     elif failure == "wrong shape":
-        torch.save(create_policy().state_dict(), precision)
+        torch.save(create_policy().state_dict(), candidate)
     else:
         model = create_rough_policy()
         value = float("nan") if failure == "nan" else float("inf")
         with torch.no_grad():
             model[0].weight[0, 0] = value
-        torch.save(model.state_dict(), precision)
+        torch.save(model.state_dict(), candidate)
 
-    with pytest.raises(ValueError, match="rough_precision.pt"):
-        load_rough_policy(precision, varied)
+    with pytest.raises(ValueError, match=filename):
+        load_rough_policy(candidate, varied)
     auto = load_rough_policy(original, varied)
     assert auto.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
     recovery.write_bytes(b"")
     fallback = load_rough_policy(original, varied)
     assert fallback.specialist[-1].bias.tolist() == pytest.approx([0.4] * 3)
+
+
+@pytest.fixture
+def diagonal_files(recovery_files):
+    original, varied, _, _, _, recovery = recovery_files
+    precision = original.with_name("rough_precision.pt")
+    diagonal = original.with_name("rough_diagonal.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.6)
+        torch.save(model.state_dict(), precision)
+        model[-1].bias.fill_(0.7)
+        torch.save(model.state_dict(), diagonal)
+    return original, varied, recovery, precision, diagonal
+
+
+def test_diagonal_priority(diagonal_files):
+    original, varied, recovery, precision, diagonal = diagonal_files
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.7] * 3)
+    assert not any(module.training for module in auto.modules())
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+    for path, bias in ((recovery, 0.5), (precision, 0.6), (diagonal, 0.7)):
+        explicit = load_rough_policy(path, varied)
+        assert explicit.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        assert propose_move(auto, Level()) == propose_move(explicit, Level())
+
+
+def test_diagonal_uses_last_valid_weights(diagonal_files):
+    original, varied, _, precision, diagonal = diagonal_files
+    diagonal.write_bytes(b"")
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.6] * 3)
+    precision.write_bytes(b"")
+    auto = load_rough_policy(original, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.5] * 3)
