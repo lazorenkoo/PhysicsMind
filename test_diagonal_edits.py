@@ -133,3 +133,31 @@ def test_lowered_direction(monkeypatch):
     assert lowered.lowered_groups(10510000, 12) == {}
     with pytest.raises(ValueError):
         lowered.lowered_groups(10510000, 11)
+
+
+def test_intermediate_groups(monkeypatch):
+    from unittest.mock import Mock
+    import intermediate_shifts as shifts
+    from diagonal_edits import DISTANCES
+
+    assert set(shifts.INTERMEDIATE).isdisjoint(DISTANCES)
+    assert len(set(shifts.OFFSETS)) == 64
+    generate = Mock(return_value={})
+    monkeypatch.setattr(shifts, "diagonal_groups", generate)
+    assert shifts.intermediate_groups(10600000, 40) == {}
+    generate.assert_called_once_with(10600000, 5120, offsets=shifts.OFFSETS)
+
+
+def test_custom_diagonal_offsets():
+    offsets = [(15, -21), (-36, 30)]
+    groups = diagonal_groups(10610000, 8, offsets=offsets)
+    assert set(groups) == set(offsets)
+    assert all(len(levels) == 4 for levels in groups.values())
+    with pytest.raises(ValueError, match="blocks of 4"):
+        diagonal_groups(10610000, 6, offsets=offsets)
+
+
+@pytest.mark.parametrize("offsets", [[], [(0, 10)], [(10, 0)]])
+def test_invalid_diagonal_offsets(offsets):
+    with pytest.raises(ValueError, match="diagonal offsets"):
+        diagonal_groups(10610000, 2, offsets=offsets)

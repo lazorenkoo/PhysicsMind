@@ -13,12 +13,15 @@ DISTANCES = (-40, -25, -10, 10, 25, 40)
 OFFSETS = tuple(product(DISTANCES, repeat=2))
 
 
-def diagonal_groups(start, count):
-    if count < 1 or count % (2 * len(OFFSETS)):
-        raise ValueError("Expected complete blocks of 72 levels")
+def diagonal_groups(start, count, offsets=OFFSETS):
+    if not offsets or any(dx == 0 or dy == 0 for dx, dy in offsets):
+        raise ValueError("Expected diagonal offsets")
+    block = 2 * len(offsets)
+    if count < 1 or count % block:
+        raise ValueError(f"Expected complete blocks of {block} levels")
     groups = {}
     for i, level in enumerate(rough_levels(start, count)):
-        dx, dy = OFFSETS[(i // 2) % len(OFFSETS)]
+        dx, dy = offsets[(i // 2) % len(offsets)]
         moved = shift_x(level, "ball", dx)
         changed = apply_edit(moved, "ball", dy)
         x, y = level.ball
