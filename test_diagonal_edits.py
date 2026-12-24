@@ -109,3 +109,27 @@ def test_compare_offsets(monkeypatch, capsys):
     assert lines[0].startswith("dx -10 levels 5 Precision 2 Diagonal 3")
     assert lines[2].startswith("dy -40 levels 3 Precision 1 Diagonal 2")
     assert lines[-1].startswith("All diagonals levels 6 Precision 3 Diagonal 3")
+
+
+def test_lowered_direction(monkeypatch):
+    from dataclasses import replace
+    import lowered_ball as lowered
+    from training_levels import mirror_level
+
+    level = rough_levels(10510000, 1)[0]
+    mirrored = mirror_level(level)
+    monkeypatch.setattr(lowered, "rough_levels", lambda start, count: [level, mirrored] * 6)
+    groups = lowered.lowered_groups(10510000, 12)
+    assert set(groups) == set(lowered.DISTANCES)
+    for distance, levels in groups.items():
+        for before, after in zip([level, mirrored], levels, strict=True):
+            direction = 1 if before.target[0] > before.ball[0] else -1
+            assert after.ball == (before.ball[0] + distance * direction, before.ball[1] - 40)
+
+    def reverse_shift(scene, name, amount):
+        return replace(scene, ball=(scene.ball[0], scene.ball[1] - amount))
+
+    monkeypatch.setattr(lowered, "apply_edit", reverse_shift)
+    assert lowered.lowered_groups(10510000, 12) == {}
+    with pytest.raises(ValueError):
+        lowered.lowered_groups(10510000, 11)
