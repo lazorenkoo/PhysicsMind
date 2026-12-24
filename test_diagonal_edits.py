@@ -185,3 +185,38 @@ def test_invalid_lowered_offsets(distances, drop):
 
     with pytest.raises(ValueError):
         lowered_groups(10710000, 12, distances, drop)
+
+
+@pytest.mark.parametrize("dx, dy", [(-25, 40), (25, 40), (-25, -40), (25, -40)])
+def test_diagonal_groups_use_actual_corner_shift(monkeypatch, dx, dy):
+    import diagonal_edits as edits
+    from physics import BALL_RADIUS, HEIGHT, WIDTH, Level
+
+    x = BALL_RADIUS if dx < 0 else WIDTH - BALL_RADIUS
+    y = BALL_RADIUS if dy < 0 else HEIGHT - BALL_RADIUS
+    corner = Level(ball=(x, y), walls=())
+    middle = Level(ball=(300, 400), walls=())
+    monkeypatch.setattr(edits, "rough_levels", lambda start, count: [corner, middle])
+
+    groups = edits.diagonal_groups(0, 2, offsets=[(dx, dy)])
+    assert set(groups) == {(-dx, -dy), (dx, dy)}
+    assert groups[-dx, -dy][0].ball == (x - dx, y - dy)
+    assert groups[dx, dy][0].ball == (300 + dx, 400 + dy)
+    assert corner.ball == (x, y)
+
+
+def test_diagonal_groups_merge_reversed_shifts(monkeypatch):
+    import diagonal_edits as edits
+    from physics import BALL_RADIUS, HEIGHT, Level
+
+    high = Level(ball=(150, HEIGHT - BALL_RADIUS), walls=())
+    low = Level(ball=(150, 300), walls=())
+    levels = [high, high, low, low]
+    monkeypatch.setattr(edits, "rough_levels", lambda start, count: levels)
+    groups = edits.diagonal_groups(0, 4, offsets=[(10, 40), (10, -40)])
+
+    assert set(groups) == {(10, -40)}
+    moved = groups[10, -40]
+    assert len(moved) == len(levels)
+    for before, after in zip(levels, moved, strict=True):
+        assert after.ball == (160, before.ball[1] - 40)
