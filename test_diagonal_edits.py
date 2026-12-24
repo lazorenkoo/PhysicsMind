@@ -24,3 +24,35 @@ def test_diagonal_offsets():
 def test_incomplete_diagonal_groups(count):
     with pytest.raises(ValueError):
         diagonal_groups(9910000, count)
+
+
+def test_balanced_directions(monkeypatch):
+    from types import SimpleNamespace
+    import diagonal_training as training
+
+    right = SimpleNamespace(ball=(1, 0), target=(5, 0))
+    left = SimpleNamespace(ball=(5, 0), target=(1, 0))
+    invalid = SimpleNamespace(ball=(3, 0), target=(5, 0))
+    monkeypatch.setattr(training, "rough_features", lambda x: None if x is invalid else [1])
+    groups = {offset: [invalid, right, right, left] for offset in OFFSETS}
+    assert training.balanced_diagonals(groups, 1) == [right, left] * len(OFFSETS)
+    with pytest.raises(ValueError, match="Too few"):
+        training.balanced_diagonals(groups, 2)
+
+
+def test_diagonal_training_split(monkeypatch):
+    from unittest.mock import Mock
+    import diagonal_training as training
+
+    combined = Mock(return_value={"combined": [1]})
+    pool = Mock(return_value={})
+    select = Mock(return_value=[2])
+    monkeypatch.setattr(training, "combined_groups", combined)
+    monkeypatch.setattr(training, "diagonal_groups", pool)
+    monkeypatch.setattr(training, "balanced_diagonals", select)
+    assert training.training_groups(10000000, 24) == {"combined": [1], "diagonal": [2]}
+    combined.assert_called_once_with(10000000, 216)
+    pool.assert_called_once_with(10001728, 1872)
+    select.assert_called_once_with({}, 24)
+    with pytest.raises(ValueError):
+        training.training_groups(10000000, 0)
