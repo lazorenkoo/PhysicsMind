@@ -321,7 +321,9 @@ def test_precision_priority(recovery_files):
 
 
 @pytest.mark.parametrize("failure", ["empty", "wrong shape", "nan", "infinite"])
-@pytest.mark.parametrize("filename", ["rough_precision.pt", "rough_diagonal.pt", "rough_lowered.pt"])
+@pytest.mark.parametrize("filename", [
+    "rough_precision.pt", "rough_diagonal.pt", "rough_lowered.pt", "rough_drops.pt",
+])
 def test_recent_weight_fallback(recovery_files, failure, filename):
     original, varied, _, _, _, recovery = recovery_files
     candidate = original.with_name(filename)
@@ -410,6 +412,46 @@ def test_lowered_fallback_order(diagonal_files):
     original, varied, _, precision, diagonal = diagonal_files
     lowered = original.with_name("rough_lowered.pt")
     for path, bias in ((lowered, 0.7), (diagonal, 0.6), (precision, 0.5)):
+        path.write_bytes(b"")
+        auto = load_rough_policy(original, varied)
+        assert auto.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        with pytest.raises(ValueError, match=path.name):
+            load_rough_policy(path, varied)
+
+
+@pytest.fixture
+def drop_files(diagonal_files):
+    original, varied, _, _, diagonal = diagonal_files
+    lowered = original.with_name("rough_lowered.pt")
+    drops = original.with_name("rough_drops.pt")
+    model = create_rough_policy()
+    with torch.no_grad():
+        model[-1].bias.fill_(0.8)
+        torch.save(model.state_dict(), lowered)
+        model[-1].bias.fill_(0.9)
+        torch.save(model.state_dict(), drops)
+    return original, varied, diagonal, lowered, drops
+
+
+def test_drop_priority(drop_files):
+    original, varied, diagonal, lowered, drops = drop_files
+    auto = load_rough_policy(original, varied)
+    explicit = load_rough_policy(drops, varied)
+    assert auto.specialist[-1].bias.tolist() == pytest.approx([0.9] * 3)
+    assert not any(module.training for module in auto.modules())
+    for name, value in auto.specialist.state_dict().items():
+        assert torch.equal(value, explicit.specialist.state_dict()[name])
+    for path, bias in ((diagonal, 0.7), (lowered, 0.8)):
+        previous = load_rough_policy(path, varied)
+        assert previous.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
+        assert propose_move(auto, Level()) == propose_move(previous, Level())
+    baseline = load_rough_policy(original, varied, prefer_refined=False)
+    assert baseline.specialist[-1].bias.tolist() == pytest.approx([0.1] * 3)
+
+
+def test_drop_fallback_order(drop_files):
+    original, varied, _, lowered, drops = drop_files
+    for path, bias in ((drops, 0.8), (lowered, 0.7)):
         path.write_bytes(b"")
         auto = load_rough_policy(original, varied)
         assert auto.specialist[-1].bias.tolist() == pytest.approx([bias] * 3)
