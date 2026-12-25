@@ -1,3 +1,5 @@
+import argparse
+
 import torch
 
 from compare_combined import compare_groups
@@ -13,7 +15,16 @@ from train_edits import flatten
 LABELS = ("Lowered", "Drops")
 
 
+def intermediate_drops():
+    return tuple(height for height in range(min(DROPS), max(DROPS))
+                 if height not in DROPS)
+
+
 def compare_drop_heights(reference, candidate, start, count, drops=DROPS):
+    if not drops or any(drop <= 0 for drop in drops):
+        raise ValueError("Expected positive drop heights")
+    if len(set(drops)) != len(drops):
+        raise ValueError("Expected distinct drop heights")
     vertical = [0] * 4
     diagonal = [0] * 4
     stride = count + count // 6
@@ -34,10 +45,17 @@ def compare_drop_heights(reference, candidate, start, count, drops=DROPS):
     return vertical, diagonal
 
 
-def main():
+def main(args=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--intermediate", action="store_true",
+                        help="Check all integer drops between training heights")
+    options = parser.parse_args(args)
     torch.set_num_threads(2)
     reference = load_rough_policy("rough_lowered.pt", "varied_policy.pt")
     candidate = load_rough_policy("rough_drops.pt", "varied_policy.pt")
+    if options.intermediate:
+        compare_drop_heights(reference, candidate, 12300000, 300, intermediate_drops())
+        return
     compare_drop_heights(reference, candidate, 11900000, 1200)
     groups = training_groups(12000000, 48)
     compare_groups(reference, candidate, groups, LABELS)

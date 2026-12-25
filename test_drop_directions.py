@@ -133,3 +133,36 @@ def test_drop_target_comparison(monkeypatch, capsys):
     assert lines[0].startswith("Target -25 levels 3 Lowered 1 Drops 1")
     assert lines[2].startswith("Target shifts levels 5 Lowered 2 Drops 3")
     assert lines[3].startswith("Unchanged levels 5 Lowered 4 Drops 2")
+
+
+def test_intermediate_drop_range():
+    from compare_drop_heights import intermediate_drops
+    from drop_training import DROPS
+
+    heights = intermediate_drops()
+    assert len(heights) == 20
+    assert set(heights).isdisjoint(DROPS)
+    assert sorted(heights + DROPS) == list(range(30, 56))
+
+
+def test_intermediate_drop_command(monkeypatch):
+    import compare_drop_heights as comparison
+
+    load = Mock(side_effect=["old", "new"])
+    compare = Mock()
+    monkeypatch.setattr(comparison, "load_rough_policy", load)
+    monkeypatch.setattr(comparison, "compare_drop_heights", compare)
+    monkeypatch.setattr(comparison.torch, "set_num_threads", Mock())
+    monkeypatch.setattr(comparison, "training_groups", Mock(side_effect=AssertionError))
+    comparison.main(["--intermediate"])
+    compare.assert_called_once_with("old", "new", 12300000, 300,
+                                    comparison.intermediate_drops())
+
+
+def test_invalid_drop_range():
+    import pytest
+    from compare_drop_heights import compare_drop_heights
+
+    for heights in ((), (0,), (-10, 20), (31, 31)):
+        with pytest.raises(ValueError, match="drop heights"):
+            compare_drop_heights(None, None, 12300000, 300, heights)
