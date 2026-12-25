@@ -166,3 +166,46 @@ def test_invalid_drop_range():
     for heights in ((), (0,), (-10, 20), (31, 31)):
         with pytest.raises(ValueError, match="drop heights"):
             compare_drop_heights(None, None, 12300000, 300, heights)
+
+
+def test_vertical_drop_floor(monkeypatch):
+    from physics import BALL_RADIUS, Level
+
+    drop = 45
+    exact = Level(ball=(120, BALL_RADIUS + drop), walls=())
+    blocked = Level(ball=(160, BALL_RADIUS + drop - 1), walls=())
+    horizontal = Level(ball=(200, 300), walls=())
+    monkeypatch.setattr(drops, "lowered_groups", Mock(return_value={25: [horizontal]}))
+    monkeypatch.setattr(drops, "rough_levels", Mock(return_value=[exact, blocked]))
+
+    groups = drops.drop_groups(1000, 12, drop)
+    assert groups[25] == [horizontal]
+    assert len(groups[0]) == 1
+    assert groups[0][0].ball == (120, BALL_RADIUS)
+    assert blocked.ball == (160, BALL_RADIUS + drop - 1)
+
+
+def test_vertical_drop_blocked_both_ways(monkeypatch):
+    from physics import Level, Wall
+
+    walls = (Wall((80, 255), (160, 255)), Wall((80, 345), (160, 345)))
+    blocked = Level(ball=(120, 300), walls=walls)
+    clear = Level(ball=(240, 300), walls=walls)
+    monkeypatch.setattr(drops, "lowered_groups", Mock(return_value={}))
+    monkeypatch.setattr(drops, "rough_levels", Mock(return_value=[blocked, clear]))
+
+    groups = drops.drop_groups(1000, 12, 45)
+    assert len(groups[0]) == 1
+    moved = groups[0][0]
+    assert moved.ball == (240, 255)
+    assert moved.walls == walls
+    assert moved.target == clear.target
+
+
+def test_vertical_drop_no_valid_destinations(monkeypatch):
+    from physics import BALL_RADIUS, Level
+
+    floor = Level(ball=(180, BALL_RADIUS), walls=())
+    monkeypatch.setattr(drops, "lowered_groups", Mock(return_value={}))
+    monkeypatch.setattr(drops, "rough_levels", Mock(return_value=[floor, floor]))
+    assert drops.drop_groups(1000, 12, 55) == {0: []}

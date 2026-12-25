@@ -2,9 +2,9 @@ from collections import Counter
 
 import torch
 
-from compare_edits import apply_edit
 from compare_low_starts import LABELS
 from compare_refined import rough_levels
+from editor import move_object
 from lowered_ball import lowered_groups
 from policy import load_rough_policy
 from recovery_outcomes import summarize, transitions
@@ -14,8 +14,10 @@ def drop_groups(start, count, drop):
     groups = lowered_groups(start, count, drop=drop)
     vertical = []
     for level in rough_levels(start + count, count // 6):
-        moved = apply_edit(level, "ball", -drop)
-        if moved.ball[1] == level.ball[1] - drop:
+        x, y = level.ball
+        destination = (x, y - drop)
+        moved = move_object(level, "ball", destination)
+        if moved.ball == destination:
             vertical.append(moved)
     groups[0] = vertical
     return groups
