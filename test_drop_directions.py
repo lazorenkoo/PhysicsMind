@@ -87,3 +87,25 @@ def test_train_drops(tmp_path, monkeypatch):
     with pytest.raises(FileExistsError):
         drops_training.train_drops(output)
     fit.assert_called_once()
+
+
+def test_drop_height_comparison(monkeypatch, capsys):
+    from unittest.mock import call
+    import compare_drop_heights as comparison
+
+    pools = Mock(side_effect=[{0: [1], -10: [2], 10: [3]}, {0: [3], 25: [1, 0]}])
+    monkeypatch.setattr(comparison, "drop_groups", pools)
+
+    def counts(reference, candidate, levels):
+        assert (reference, candidate) == ("old", "new")
+        return [levels.count(i) for i in range(4)]
+
+    monkeypatch.setattr(comparison, "paired_counts", counts)
+    vertical, shifted = comparison.compare_drop_heights("old", "new", 100, 12, (30, 55))
+    assert pools.call_args_list == [call(100, 12, 30), call(114, 12, 55)]
+    assert vertical == [0, 1, 0, 1]
+    assert shifted == [1, 1, 1, 1]
+    output = capsys.readouterr().out
+    assert "Vertical levels 2 Lowered 1 Drops 2" in output
+    assert "Shifted levels 4 Lowered 2 Drops 2" in output
+    assert "All drops levels 6 Lowered 3 Drops 4" in output
