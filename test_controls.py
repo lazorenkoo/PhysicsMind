@@ -946,6 +946,9 @@ def run_diagonal_drag(monkeypatch, folder, dx, dy, expected="rough_diagonal.pt")
         for features, prediction in zip(inputs, predictions, strict=True):
             torch.testing.assert_close(prediction, explicit.specialist(features))
     torch.testing.assert_close(predictions[0], predictions[2])
+    if dx == 0:
+        assert inputs[0][0, 0] != inputs[1][0, 0]
+        torch.testing.assert_close(inputs[0][:, 1:], inputs[1][:, 1:])
     for features, scene in zip(inputs, (level, moved, level), strict=True):
         torch.testing.assert_close(features, torch.tensor([rough_features(scene)]))
 
@@ -989,3 +992,28 @@ def test_lowered_drag_and_undo(monkeypatch, tmp_path, failure, expected):
     previous = path.read_bytes()
     run_diagonal_drag(monkeypatch, tmp_path, -25, -40, expected)
     assert path.read_bytes() == previous
+
+
+@pytest.mark.parametrize("drop", [30, 43, 45, 55])
+@pytest.mark.parametrize("failure, expected", [
+    (None, "rough_drops.pt"),
+    ("empty", "rough_lowered.pt"),
+    ("missing", "rough_lowered.pt"),
+])
+def test_vertical_drag_and_undo(monkeypatch, tmp_path, drop, failure, expected):
+    import policy
+    from rough_policy import create_rough_policy
+
+    torch.save(policy.create_policy().state_dict(), tmp_path / "varied_policy.pt")
+    for filename in ("rough_policy.pt", "rough_diagonal.pt", "rough_lowered.pt"):
+        torch.save(create_rough_policy().state_dict(), tmp_path / filename)
+    path = tmp_path / "rough_drops.pt"
+    if failure == "empty":
+        path.touch()
+    elif failure is None:
+        torch.save(create_rough_policy().state_dict(), path)
+
+    before = {file.name: file.read_bytes() for file in tmp_path.glob("*.pt")}
+    run_diagonal_drag(monkeypatch, tmp_path, 0, -drop, expected)
+    after = {file.name: file.read_bytes() for file in tmp_path.glob("*.pt")}
+    assert before == after
