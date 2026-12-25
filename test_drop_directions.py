@@ -24,3 +24,32 @@ def test_vertical_excluded_from_diagonal_total(monkeypatch, capsys):
     assert counts == [0, 1, 0, 1]
     assert changes.call_count == 3
     assert "Diagonal only levels 2 Diagonal 1 Lowered 2" in capsys.readouterr().out
+
+
+def test_drop_training_seeds(monkeypatch):
+    from unittest.mock import call
+    import drop_training as training
+
+    pool = Mock(return_value={})
+    mixed = Mock(return_value={"ball": [1]})
+    select = Mock(side_effect=lambda group, n, distances=training.DISTANCES:
+                  [2] * (len(distances) * n * 2))
+    monkeypatch.setattr(training, "drop_groups", pool)
+    monkeypatch.setattr(training, "training_groups", mixed)
+    monkeypatch.setattr(training, "select_lowered", select)
+    groups = training.varied_drop_groups(11700000, 12)
+    assert pool.call_args_list == [
+        call(11700000 + i * 364, 312, drop) for i, drop in enumerate(training.DROPS)
+    ]
+    mixed.assert_called_once_with(11702184, 12)
+    assert groups["ball"] == [1]
+    assert len(groups["vertical"]) == 288
+    assert len(groups["lowered"]) == 1728
+
+
+def test_vertical_selection():
+    import pytest
+    from lowered_training import select_lowered
+
+    with pytest.raises(ValueError, match="distance 0"):
+        select_lowered({}, 1, distances=(0,))

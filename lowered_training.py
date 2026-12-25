@@ -4,11 +4,11 @@ from lowered_ball import lowered_groups
 from rough_policy import rough_features
 
 
-def select_lowered(groups, per_side):
+def select_lowered(groups, per_side, distances=DISTANCES):
     if per_side < 1:
         raise ValueError("Expected levels for both directions")
     selected = []
-    for distance in DISTANCES:
+    for distance in distances:
         levels = groups.get(distance, [])
         for right in (True, False):
             matches = [level for level in levels
