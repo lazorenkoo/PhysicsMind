@@ -53,3 +53,37 @@ def test_vertical_selection():
 
     with pytest.raises(ValueError, match="distance 0"):
         select_lowered({}, 1, distances=(0,))
+
+
+def test_train_drops(tmp_path, monkeypatch):
+    from unittest.mock import call
+    import pytest
+    import torch
+    import train_diagonal as training
+    import train_drops as drops_training
+
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "rough_lowered.pt"
+    output = tmp_path / "rough_drops.pt"
+    torch.save(training.create_rough_policy().state_dict(), source)
+    previous = source.read_bytes()
+    validation = {"vertical": [1], "lowered": [2]}
+    examples = {"vertical": [3], "lowered": [4], "diagonal": [5]}
+    groups = Mock(side_effect=[validation, examples])
+    chosen = training.create_rough_policy().state_dict()
+    fit = Mock(return_value=(chosen, 80, 2))
+    scores = {"vertical": 1, "lowered": 1}
+    monkeypatch.setattr(drops_training, "varied_drop_groups", groups)
+    monkeypatch.setattr(training, "train", fit)
+    monkeypatch.setattr(training, "group_hits", Mock(return_value=scores))
+
+    assert drops_training.train_drops(output) == (80, scores)
+    assert groups.call_args_list == [call(11800000, 4), call(11700000, 12)]
+    assert fit.call_args.args[1:] == ([3, 4, 5], [1, 2])
+    saved = training.load_weights(training.create_rough_policy(), output)
+    for name, value in saved.state_dict().items():
+        assert torch.equal(value, chosen[name])
+    assert source.read_bytes() == previous
+    with pytest.raises(FileExistsError):
+        drops_training.train_drops(output)
+    fit.assert_called_once()
