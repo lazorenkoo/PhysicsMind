@@ -109,3 +109,27 @@ def test_drop_height_comparison(monkeypatch, capsys):
     assert "Vertical levels 2 Lowered 1 Drops 2" in output
     assert "Shifted levels 4 Lowered 2 Drops 2" in output
     assert "All drops levels 6 Lowered 3 Drops 4" in output
+
+
+def test_drop_target_comparison(monkeypatch, capsys):
+    import check_drop_targets as comparison
+
+    targets = Mock(return_value={25: [1, 3], -25: [0, 1, 2]})
+    originals = Mock(return_value=[0, 2, 2, 3, 3])
+    monkeypatch.setattr(comparison, "vertical_shifts", targets)
+    monkeypatch.setattr(comparison, "rough_levels", originals)
+
+    def counts(reference, candidate, levels):
+        assert (reference, candidate) == ("old", "new")
+        return [levels.count(i) for i in range(4)]
+
+    monkeypatch.setattr(comparison, "paired_counts", counts)
+    shifts, unchanged = comparison.check_targets("old", "new", 12200000, 3600)
+    targets.assert_called_once_with(12200000, 3600, "target")
+    originals.assert_called_once_with(12203600, 3600)
+    assert shifts == [1, 2, 1, 1]
+    assert unchanged == [1, 0, 2, 2]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("Target -25 levels 3 Lowered 1 Drops 1")
+    assert lines[2].startswith("Target shifts levels 5 Lowered 2 Drops 3")
+    assert lines[3].startswith("Unchanged levels 5 Lowered 4 Drops 2")
